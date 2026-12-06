@@ -25,8 +25,9 @@ void main() {
     for (final code in [4001, 4002, 4003, 4004, 4008, 4011, 4012, 4999]) {
       expect(classifyControlClose(code, 'AUTH_INVALID').retryable, isFalse);
     }
-    for (final code in [1000, 1001, 1006, 1011, 1012, 1013]) {
+    for (final code in [1000, 1001, 1002, 1006, 1011, 1012, 1013]) {
       expect(classifyControlClose(code, '').retryable, isTrue);
     }
+    expect(classifyControlClose(1002, 'CONNECTION_FAILED').retryable, isTrue);
   });
 }

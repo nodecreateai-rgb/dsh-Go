@@ -6,7 +6,9 @@
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/plugins_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_client/dsh_client.dart' show PluginBundle;
 import 'package:dsh_app/ui/common/search_capsule.dart';
 import 'package:dsh_app/ui/settings/settings_screen.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart';
@@ -45,7 +47,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final sections = tester.widgetList<SettingsSection>(find.byType(SettingsSection)).toList();
-    expect([for (final s in sections) s.title], ['AI', '能力', '外观', '通用', '主机', '帮助与关于']);
+    expect([for (final s in sections) s.title], ['外观', '能力', '通用', '主机', '帮助与关于']);
+
+    // Top 2×2 core Bento cards sit on the same 16dp page gutters.
+    for (final title in ['模型', '权限', '手机操控', '主题']) {
+      expect(find.text(title), findsOneWidget, reason: title);
+    }
 
     final capsule = tester.getRect(find.byType(SearchCapsuleButton));
     for (final section in find.byType(SettingsSection).evaluate()) {
@@ -66,10 +73,7 @@ void main() {
       expect({for (final d in discs) d.tint}.length, 1, reason: heading);
     }
 
-    // Every disc in one column, 16 in; every title in one column.
-    for (final disc in find.byType(SettingsIcon).evaluate()) {
-      expect(tester.getRect(find.byWidget(disc.widget)).left, moreOrLessEquals(32, epsilon: _tol));
-    }
+    // Every SettingsTile icon in one column, 16 in; every title in one column.
     for (final tile in tester.widgetList<SettingsTile>(find.byType(SettingsTile))) {
       final title = tile.title ?? tile.spot!.title(appL10n);
       final row = find.ancestor(of: find.text(title), matching: find.byType(ConstrainedBox)).first;
@@ -81,4 +85,43 @@ void main() {
       );
     }
   });
+
+  testWidgets('plugins count only includes user-installed bundles (#2920)', (tester) async {
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(_width * 2, 2600 * 2);
+    addTearDown(tester.view.reset);
+    final bundles = [
+      const PluginBundle(name: 'user-plugin-a', installed: true, enabled: true, official: false),
+      const PluginBundle(name: 'user-plugin-b', installed: true, enabled: false, official: false),
+      const PluginBundle(name: 'dsh-base', installed: false, enabled: true, official: true),
+      const PluginBundle(name: 'official-opt', installed: true, enabled: true, official: true, optional: true),
+      const PluginBundle(name: 'official-ondemand', installed: false, enabled: false, official: true, availability: 'on-demand'),
+    ];
+    await tester.pumpWidget(
+      goldenApp(
+        home: const SettingsScreen(),
+        brightness: Brightness.light,
+        overrides: [
+          activeHostProvider.overrideWith(() => FixedActiveHost(HostRef.local)),
+          hostsProvider.overrideWith(FixedHosts.new),
+          localRuntimeProvider.overrideWith(
+            () => FakeRuntime(const LocalRuntimeState(loaded: true, status: runningStatus)),
+          ),
+          settingsProvider.overrideWith(() => FakeSettings(const AppSettings(loaded: true))),
+          installedPluginsProvider.overrideWith(() => _FixedInstalledPlugins(bundles)),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(appL10n.hubValuePlugins(2)), findsOneWidget);
+    expect(find.text(appL10n.hubValuePlugins(5)), findsNothing);
+  });
+}
+
+class _FixedInstalledPlugins extends InstalledPluginsController {
+  _FixedInstalledPlugins(this._bundles);
+  final List<PluginBundle> _bundles;
+
+  @override
+  Future<List<PluginBundle>?> build() async => _bundles;
 }

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/artifacts.dart';
 import '../chat/widgets/artifact_card.dart' show ArtifactThumb, artifactColor, artifactIcon;
+import '../common/code_file_icon.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 
@@ -54,15 +55,25 @@ class FileGlyph extends ConsumerWidget {
         size: size,
       );
     }
+    if (!directory) {
+      if (CodeFileIcon.maybe(nameOrPath: name, size: size, radius: radius) case final codeIcon?) {
+        return codeIcon;
+      }
+    }
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final border = BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6), width: 0.5);
+    final tint = directory
+        ? folderColor(context)
+        : _kinded(kind)
+        ? artifactColor(context, kind)
+        : theme.colorScheme.onSurfaceVariant;
+    final border = BorderSide(color: tint.withValues(alpha: dark ? 0.26 : 0.18), width: 0.5);
     Widget inner;
     if (directory) {
-      inner = Icon(AppIcons.folderMark, size: size * 0.58, color: folderColor(context));
+      inner = Icon(AppIcons.folderMark, size: size * 0.54, color: tint);
     } else if (_kinded(kind)) {
-      inner = Icon(artifactIcon(kind), size: size * 0.56, color: artifactColor(context, kind));
+      inner = Icon(artifactIcon(kind), size: size * 0.52, color: tint);
     } else if (fileMonogram(name) case final mono?) {
       inner = Text(
         mono,
@@ -76,14 +87,14 @@ class FileGlyph extends ConsumerWidget {
         ).copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.2),
       );
     } else {
-      inner = Icon(AppIcons.document, size: size * 0.56, color: dsh.textTertiary);
+      inner = Icon(AppIcons.document, size: size * 0.52, color: dsh.textTertiary);
     }
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: Colors.white.withValues(alpha: dark ? 0.05 : 0.5),
+            color: tint.withValues(alpha: dark ? 0.14 : 0.085),
             shape: Squircle.border(radius, side: border),
           ),
           child: Center(child: inner),

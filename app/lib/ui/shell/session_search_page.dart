@@ -53,32 +53,46 @@ class SessionSearchBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final tertiary = DshColors.of(context).textTertiary;
+    final shape = RoundedSuperellipseBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(10)),
+      side: BorderSide(
+        color: dark ? Colors.white.withValues(alpha: 0.07) : theme.colorScheme.onSurface.withValues(alpha: 0.06),
+        width: 0.5,
+      ),
+    );
     final bar = Semantics(
       button: true,
       label: l10n.shellSearchChats,
       onTap: () => _open(context, ref),
       excludeSemantics: true,
-      child: GlassSurface(
-        tier: GlassTier.pill,
-        stadium: true,
-        onTap: () => _open(context, ref),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Row(
-            children: [
-              Icon(AppIcons.search, size: 20, color: tertiary),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  l10n.shellSearchChats,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: tertiary),
-                ),
+      child: Material(
+        color: dark ? const Color(0xFF171B26) : const Color(0xFFEFF1F6),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _open(context, ref),
+          customBorder: shape,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                children: [
+                  Icon(AppIcons.search, size: 15, color: tertiary),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      l10n.shellSearchChats,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13, color: tertiary),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

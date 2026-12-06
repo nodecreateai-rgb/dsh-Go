@@ -47,7 +47,7 @@ class OverviewCard extends StatefulWidget {
     this.onTap,
     this.footer,
     this.onFooterTap,
-    this.margin = const EdgeInsets.fromLTRB(16, 0, 16, 24),
+    this.margin = const EdgeInsets.fromLTRB(16, 0, 16, 14),
     this.semanticLabel,
   });
 
@@ -73,14 +73,14 @@ class OverviewCard extends StatefulWidget {
   /// Read for the top part instead of its texts (e.g. "DeepSeek 账号：雾蓝").
   final String? semanticLabel;
 
-  static const avatarSize = 52.0;
+  static const avatarSize = 42.0;
   static const inset = 16.0;
 
   /// Avatar → text.
-  static const gap = 14.0;
+  static const gap = 12.0;
 
   /// Footer strip height (single line at 1.0 text scale).
-  static const footerHeight = 44.0;
+  static const footerHeight = 36.0;
 
   /// Where title and footer text start, from the card's left edge.
   static const textStart = inset + avatarSize + gap;
@@ -151,10 +151,23 @@ class _OverviewCardState extends State<OverviewCard> {
           ),
           if (widget.trailing case final trailing?) ...[
             const SizedBox(width: 8),
-            SwitchTheme(
-              data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
-              child: trailing,
-            ),
+            if (trailing is Switch)
+              SizedBox(
+                height: 32,
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  alignment: Alignment.centerRight,
+                  child: SwitchTheme(
+                    data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    child: trailing,
+                  ),
+                ),
+              )
+            else
+              SwitchTheme(
+                data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                child: trailing,
+              ),
           ] else if (onTap != null) ...[
             const SizedBox(width: 4),
             chevron(),
@@ -214,14 +227,26 @@ class _OverviewCardState extends State<OverviewCard> {
         key: _cardKey,
         // Feedback only: the two parts below own their taps.
         enabled: onTap != null || onFooterTap != null,
-        child: GlassSurface(
-          tier: GlassTier.card,
-          borderRadius: AppShape.radiusLg,
-          child: Material(
-            type: MaterialType.transparency,
-            clipBehavior: Clip.antiAlias,
-            shape: const RoundedSuperellipseBorder(borderRadius: AppShape.radiusLg),
-            child: content,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+            shadows: [
+              BoxShadow(
+                color: scheme.shadow.withValues(alpha: theme.brightness == Brightness.dark ? 0.22 : 0.035),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: GlassSurface(
+            tier: GlassTier.card,
+            borderRadius: const BorderRadius.all(Radius.circular(15)),
+            child: Material(
+              type: MaterialType.transparency,
+              clipBehavior: Clip.antiAlias,
+              shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+              child: content,
+            ),
           ),
         ),
       ),
@@ -283,35 +308,46 @@ class OverviewGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = DshColors.of(context);
     final i = tint % colors.identity.length;
+    final fg = colors.onIdentity[i];
+    final surface = dark ? const Color(0xFF171C28) : const Color(0xFFFFFFFF);
+    final top = Color.alphaBlend(fg.withValues(alpha: dark ? 0.22 : 0.13), surface);
+    final bottom = Color.alphaBlend(fg.withValues(alpha: dark ? 0.12 : 0.06), surface);
     return DecoratedBox(
-      decoration: ShapeDecoration(color: colors.identity[i], shape: const CircleBorder()),
+      decoration: ShapeDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [top, bottom]),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.all(Radius.circular(size * 0.28)),
+          side: BorderSide(color: fg.withValues(alpha: dark ? 0.28 : 0.18), width: 0.5),
+        ),
+      ),
       child: SizedBox.square(
         dimension: size,
-        child: Icon(icon, size: size * 0.46, color: colors.onIdentity[i]),
+        child: Icon(icon, size: size * 0.44, color: fg),
       ),
     );
   }
 }
 
-/// Row chevron with its optical correction: the glyph's ink sits 7dp inside its
-/// 20dp box on the right, so it is nudged 3dp outward to end where a switch
+/// Row chevron with its optical correction: the glyph's ink sits inside its
+/// 14.5dp box on the right, so it is nudged outward to end where a switch
 /// track ends (16dp from the card edge with 12dp row padding).
 class OverviewChevron extends StatelessWidget {
   const OverviewChevron({super.key});
 
-  /// How far the drawn chevron is moved right.
-  static const nudge = 3.0;
+  /// How far the drawn chevron is moved right (`12 + 14.5 - 1.1 - 9.413 ≈ 16.0`).
+  static const nudge = 1.1;
 
-  /// Rightmost ink of the 20dp Material chevron inside its box.
-  static const inkRight = 15.58 / 24 * 20;
+  /// Rightmost ink of the 14.5dp disclosure chevron inside its box.
+  static const inkRight = 15.58 / 24 * 14.5;
 
   @override
   Widget build(BuildContext context) {
     return Transform.translate(
       offset: const Offset(nudge, 0),
-      child: ExcludeSemantics(child: Icon(AppIcons.disclosure, size: 20, color: DshColors.of(context).textTertiary)),
+      child: ExcludeSemantics(child: Icon(AppIcons.disclosure, size: 14.5, color: DshColors.of(context).textTertiary)),
     );
   }
 }

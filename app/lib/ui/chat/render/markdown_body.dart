@@ -162,14 +162,15 @@ class MarkdownBody extends StatefulWidget {
       headerColor: dsh.codeWellHeader,
       stripeColor: colors.onSurface.withValues(alpha: theme.brightness == Brightness.dark ? 0.06 : 0.05),
     );
-    final shrink = secondary ? 0.9 : 1.0;
+    final shrink = secondary ? 0.86 : 1.0;
     final headingColor =
         reply?.heading ?? (reply?.components.headingStyle == ThemeHeadingStyle.accent ? colors.primary : null);
     final linkColor = reply?.link ?? colors.primary;
-    TextStyle heading(double size, {double height = 1.45}) {
+    TextStyle heading(double size, {double height = 1.38, double? letterSpacing}) {
       final style = TextStyle(
         fontSize: size * shrink,
         fontWeight: FontWeight.w600,
+        letterSpacing: letterSpacing,
         height: height,
         color: headingColor ?? (secondary ? colors.onSurfaceVariant : colors.onSurface),
         leadingDistribution: TextLeadingDistribution.even,
@@ -180,12 +181,12 @@ class MarkdownBody extends StatefulWidget {
 
     return GptMarkdownThemeData(
       brightness: theme.brightness,
-      h1: heading(20, height: 1.4),
-      h2: heading(18, height: 1.4),
-      h3: heading(16.5),
-      h4: heading(16),
-      h5: heading(15),
-      h6: heading(15),
+      h1: heading(17.5, height: 1.34, letterSpacing: -0.25),
+      h2: heading(15.8, height: 1.36, letterSpacing: -0.2),
+      h3: heading(14.4, height: 1.38, letterSpacing: -0.1),
+      h4: heading(13.8),
+      h5: heading(13.4),
+      h6: heading(13.2),
       hrLineThickness: 0.5,
       hrLineColor: colors.outlineVariant,
       hrLinePadding: const EdgeInsets.symmetric(vertical: 12),
@@ -195,24 +196,24 @@ class MarkdownBody extends StatefulWidget {
       inlineCode: InlineCodeStyle(
         fontFamily: AppType.monoFamily,
         fontFamilyFallback: AppType.monoFallback,
-        fontSizeFactor: 0.875,
+        fontSizeFactor: 0.86,
         color: reply?.inlineCodeFg ?? dsh.codeWellFg,
         backgroundColor: reply?.inlineCodeBg ?? dsh.codeWellBg,
         borderColor: dsh.codeWellBorder,
         borderWidth: 0.5,
-        borderRadius: const Radius.circular(AppShape.xs),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        borderRadius: const Radius.circular(5.5),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
       ),
       styleSheet: GptMarkdownStyleSheet(
         blockQuote: BlockQuoteStyle(
-          barWidth: 3,
-          barColor: colors.outlineVariant,
+          barWidth: 2.5,
+          barColor: colors.primary.withValues(alpha: 0.45),
           barRadius: const Radius.circular(2),
           textStyle: TextStyle(color: colors.onSurfaceVariant),
         ),
         list: ListStyle(
           bulletColor: colors.onSurfaceVariant,
-          bulletSize: 5,
+          bulletSize: 4.5,
           markerTextStyle: TextStyle(color: colors.onSurfaceVariant),
         ),
         // GitHub 提示块:状态色的浅底 + 左侧色条,标题用中文。
@@ -238,19 +239,25 @@ class MarkdownBody extends StatefulWidget {
           decorationThickness: 0.6,
         ),
         hr: HrStyle(thickness: 0.5, color: colors.outlineVariant),
-        // 表格:细线网格、方角、表头加粗;列宽随内容,但单列
+        // 表格:细线网格、圆角卡片、表头加粗;列宽随内容,但单列
         // 不超过 [_maxColumnWidth](长文字在列内换行),整表放不下时横向滚动。
-        // 方角:表头与隔行的底色是矩形填充,没有跟着圆角裁剪(gpt_markdown
-        // 1.4.0),圆角会让四角露出方形色块;上游修好后可换回 AppShape.md。
+        // 外层 [_MarkdownScrollBehavior] 对表格横向滚动视口做圆角裁剪与卡片托底,
+        // 既保留 gpt_markdown 完整的单元格内联渲染(粗体/代码/链接/公式/流式光标),
+        // 又避免表头与隔行底色从四角溢出。
         table: TableStyle(
-          // 比代码井的描边重一点:深色下行线也要看得见。
-          borderColor: colors.onSurface.withValues(alpha: theme.brightness == Brightness.dark ? 0.18 : 0.14),
+          borderColor: colors.onSurface.withValues(alpha: theme.brightness == Brightness.dark ? 0.16 : 0.12),
           borderWidth: 0.5,
-          borderRadius: Radius.zero,
+          borderRadius: const Radius.circular(12),
           // 三档底色的差别只在这两个填充(设置 → 界面 → 表格底色)。
           headerBackground: tableFills.header,
           rowStripeColor: tableFills.stripe,
-          cellPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          cellPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          headerTextStyle: TextStyle(
+            fontSize: 13 * shrink,
+            fontWeight: FontWeight.w600,
+            color: colors.onSurface,
+            height: 1.35,
+          ),
           columnWidth: const _CappedIntrinsicColumnWidth(_maxColumnWidth),
           overflow: TableOverflow.scroll,
         ),
@@ -772,7 +779,7 @@ class _MarkdownBodyState extends State<MarkdownBody> {
     final themeStyle = DshThemeStyle.of(context);
     final reply = widget.replyTypography && themeStyle.pack != null;
     final baseBody = widget.secondary
-        ? AppType.chatBody(context, scale: 0.9, color: theme.colorScheme.onSurfaceVariant)
+        ? AppType.chatBody(context, scale: 0.86, color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.86))
         : AppType.chatBody(context, color: themeStyle.onAssistantBubble ?? theme.colorScheme.onSurface);
     final body = (widget.replyTypography && themeStyle.components.useReadingFontForReply)
         ? themeStyle.readingTextStyle(baseBody)
@@ -810,8 +817,8 @@ class _MarkdownBodyState extends State<MarkdownBody> {
     Widget markdown = _scoped
         ? Consumer(builder: (context, ref, _) => withTint(ref.watch(tableTintProvider)))
         : withTint(TableTint.follow);
-    // 表格、成块公式横向放不下时,两端淡出提示还能横滑。
-    markdown = ScrollConfiguration(behavior: const EdgeFadeScrollBehavior(), child: markdown);
+    // 表格、成块公式横向放不下时,两端淡出提示还能横滑;表格套上圆角玻璃卡片壳。
+    markdown = ScrollConfiguration(behavior: const _MarkdownScrollBehavior(), child: markdown);
     if (reply) {
       markdown = MarkdownReplyScope(child: markdown);
     } else if (MarkdownReplyScope.of(context)) {
@@ -822,6 +829,48 @@ class _MarkdownBodyState extends State<MarkdownBody> {
     return MarkdownImageFont(
       size: body.fontSize!,
       child: MarkdownGalleryScope(child: markdown),
+    );
+  }
+}
+
+/// 表格横向视口:套上 12px 圆角卡片托底与裁剪(避免表头 / 隔行底色从圆角溢出),
+/// 同时保留 [HorizontalEdgeFade] 边缘渐隐与 gpt_markdown 原生内联解析。
+class _MarkdownScrollBehavior extends EdgeFadeScrollBehavior {
+  const _MarkdownScrollBehavior();
+
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    final faded = super.buildScrollbar(context, child, details);
+    if (axisDirectionToAxis(details.direction) != Axis.horizontal ||
+        context.findAncestorWidgetOfExactType<HorizontalEdgeFade>() != null ||
+        context.findAncestorWidgetOfExactType<MathFormula>() != null) {
+      return faded;
+    }
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final borderColor = colors.onSurface.withValues(alpha: dark ? 0.16 : 0.12);
+    const radius = BorderRadius.all(Radius.circular(12));
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: dark ? Colors.white.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.78),
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: dark ? 0.18 : 0.035),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: borderColor, width: 0.5),
+        ),
+        child: ClipRRect(borderRadius: radius, child: faded),
+      ),
     );
   }
 }

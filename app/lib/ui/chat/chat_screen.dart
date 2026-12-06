@@ -46,6 +46,7 @@ import '../../state/drawer_view_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/engine_settings_state.dart' show engineSettingsProvider;
 import '../../state/features_state.dart' show agentPresetsProvider, jobsProvider, permissionStateProvider;
+import '../../state/fork_prompt_receipt.dart';
 import '../../state/hosts_state.dart' show HostKind, HostRef, activeHostProvider, hostLabel;
 import '../../state/media_generation.dart';
 import '../../state/mention_state.dart';
@@ -53,6 +54,7 @@ import '../../state/models_state.dart';
 import '../../state/new_chat_modes.dart';
 import '../../state/notify_state.dart' show isViewedChat, viewedChatProvider;
 import '../../state/session_search.dart' show folderLabel;
+import '../../state/reply_versions_state.dart';
 import '../../state/safe_mode_state.dart';
 import '../../state/session_modes.dart';
 import '../../state/sessions_state.dart';
@@ -80,6 +82,8 @@ import '../plugins/native/native_composer_bar.dart';
 import '../plugins/native/native_taps.dart' show NativeComposerHost, NativeComposerScope, runNativeAction;
 import '../plugins/seats/plugin_overlay_layer.dart';
 import '../remote/host_status.dart';
+import '../remote/host_switcher.dart' show showHostSheet;
+import '../remote/remote_screen.dart';
 import '../safe_mode/engine_failure_card.dart';
 import '../safe_mode/safe_mode_banner.dart';
 import '../session/session_detail_page.dart';
@@ -430,7 +434,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       bridge: ref.read(voiceBridgeProvider),
       mode: () async {
         final mode = await ref.read(voiceSettingsProvider.notifier).ready();
-        return mounted && ref.read(harmonyLocalVoiceProvider) ? voiceModeOnHarmonyLocal(mode) : mode;
+        if (!mounted) return mode;
+        final noLocalModel =
+            ref.read(harmonyLocalVoiceProvider) ||
+            (ref.read(operatingSystemProvider) == 'ios' && ref.read(activeHostProvider).isLocal);
+        return noLocalModel ? voiceModeOnHarmonyLocal(mode) : mode;
       },
       harmony: () => ref.read(operatingSystemProvider) == 'ohos',
       cloud: (mode) => ref.read(voiceCloudProvider)(mode),
@@ -644,7 +652,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     try {
       final String sessionId;
       try {
-        sessionId = await ref.read(sessionsProvider.notifier).create();
+        sessionId = await ref.read(sessionsProvider.notifier).create(autoApprove: false);
       } catch (e) {
         if (ownsCreation()) {
           setState(() => _localError = chatErrorText(e, action: appL10n.chatCreateFailed));
@@ -666,12 +674,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         if (!ownsCreation() || ref.read(pendingSessionFolderProvider) != pendingFolder) return null;
       }
       final pendingModes = ref.read(pendingNewChatModesProvider);
+      final permissionState = ref.read(permissionStateProvider(null)).value;
+      final localFullAccess =
+          (ref.read(activeConnectionProvider).value?.isLocal ?? false) &&
+          !ref.read(localRuntimeProvider).status.inSafeMode &&
+          ref.read(settingsProvider).autoApproveCommands &&
+          (permissionState == null || permissionState.options.any((o) => o.value == 'danger-full-access'));
       // What the chips show is what the session gets: a pick the Host no
       // longer offers falls back to the default, a hidden Host default to
-      // the offered one.
+      // the offered one. Local full-access default is enforced through OwedSetup
+      // too so preset selection cannot clobber it and transient failures retry
+      // before sending the first prompt.
       final setup = OwedSetup(
         preset: newChatPresetToApply(ref.read(agentPresetsProvider).value, pendingModes.preset),
-        permission: newChatPermissionToApply(ref.read(permissionStateProvider(null)).value, pendingModes.permission),
+        permission:
+            newChatPermissionToApply(permissionState, pendingModes.permission) ??
+            (localFullAccess ? 'danger-full-access' : null),
         model: ref.read(pendingModelProvider),
       );
       _draftKey = sessionId;
@@ -850,7 +868,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             current.openApproval == null) {
       ok = await chat.answer(request, [QuestionAnswer(request.questions.single.id, custom: text)]);
     } else {
-      ok = await chat.send(text, attachments: drafts, mode: mode);
+      ok = await _sendVersionPrompt(chat, sessionId, text, client, attachments: drafts, mode: mode);
       // A generation request, counted on top of its turn.
       if (ok && generate != null && mounted) ref.read(usageStatsProvider.notifier).count(UsageCount.gen);
     }
@@ -894,12 +912,63 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _saveDraft();
   }
 
-  /// 「重新回答」, second half: the fork is open; send the prompt there as
-  /// it was. Not sent: it waits in that conversation's composer.
+  Future<bool> _sendVersionPrompt(
+    ChatController chat,
+    String sessionId,
+    String text,
+    DshClient client, {
+    required List<DraftAttachment> attachments,
+    SendMode mode = SendMode.now,
+  }) async {
+    final host = ref.read(activeHostProvider);
+    final index = ref.read(replyVersionsProvider).value;
+    if (index == null || index.host != host || !index.needsPrompt(sessionId)) {
+      return chat.send(text, attachments: attachments, mode: mode);
+    }
+    final container = ProviderScope.containerOf(context, listen: false);
+    final versions = ref.read(replyVersionsProvider.notifier);
+    String? requestId;
+    final sent = await chat.send(
+      text,
+      attachments: attachments,
+      mode: mode,
+      beforeDeliver: (id) async {
+        requestId = id;
+        return true;
+      },
+    );
+    final dispatched = requestId;
+    if (dispatched != null && (sent || chat.awaitingPromptOutcome(dispatched))) {
+      unawaited(_bindVersionPrompt(container, versions, host, client, sessionId, dispatched));
+    }
+    return sent;
+  }
+
+  Future<void> _bindVersionPrompt(
+    ProviderContainer container,
+    ReplyVersionsController versions,
+    HostRef host,
+    DshClient client,
+    String sessionId,
+    String requestId,
+  ) async {
+    final seq = await waitForForkPrompt(container, sessionId: sessionId, requestId: requestId, client: client);
+    if (seq == null) return;
+    try {
+      if (container.read(activeHostProvider) != host) return;
+    } on StateError {
+      // The scope closed after the receipt arrived.
+      return;
+    }
+    await versions.bindChildPrompt(host, sessionId, seq);
+  }
+
+  /// Send the original prompt in the new version. A failed send keeps its draft.
   Future<void> _resend(String sessionId, String text, List<DraftAttachment> images) async {
     final client = ref.read(activeConnectionProvider).value?.client;
     if (client == null) return;
-    final ok = await ref.read(chatProvider(sessionId).notifier).send(text, attachments: images);
+    final chat = ref.read(chatProvider(sessionId).notifier);
+    final ok = await _sendVersionPrompt(chat, sessionId, text, client, attachments: images);
     if (ok || !_sameHost(client)) return;
     final (:quote, :body) = splitQuote(text);
     _giveBack(sessionId, quote == null ? text : body, images, quote: quote);
@@ -2013,25 +2082,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                           ? _reconnect
                                           : null,
                                       onSuggestion: _onSuggestion,
-                                      options: NewChatOptions(
-                                        folderLabel: !hasFolders
-                                            ? null
-                                            : newFolder == null
-                                            ? context.l10n.shellFolders
-                                            : context.l10n.shellFolderLabel(newFolder.name),
-                                        onFolder: hasFolders ? _pickNewChatFolder : null,
-                                      ),
-                                      workspace: workspace != null
-                                          ? workspaceTitle(workspace)
-                                          : inHostDefault
-                                          ? context.l10n.viewEmptyHostDefaultDirectory
-                                          : null,
-                                      onWorkspace: () => showWorkspaceSheet(
-                                        context,
-                                        onManage: () =>
-                                            Navigator.of(context)
-                                                .push(MaterialPageRoute<void>(builder: (_) => const WorkspacesPage())),
-                                      ),
+                                      // Workspace, preset, permission and folder now live
+                                      // inside the nested Composer Command Dock's top strip,
+                                      // keeping the empty canvas serene and clutter-free.
+                                      tips: const [],
                                     ),
                                   ],
                                 ),
@@ -2113,12 +2167,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                         onTitleTap: sessionId == null
                             ? null
                             : () => SessionDetailPage.open(context, sessionId, toggle: true),
-                        // A phone's conversation has no room for it beside its title: the
-                        // model is shown and picked at the composer's foot while typing.
-                        // A new chat's title is only 「新对话」, so the model takes the
-                        // header's right like on a wide window — picked before typing,
-                        // once there is an engine to send to.
-                        trailing: narrow && (sessionId != null || !connected)
+                        // On phones the model selector lives cleanly inside the
+                        // always-visible Command Dock composer below; avoid repeating
+                        // it in the top nav bar.
+                        trailing: narrow || (sessionId == null && !connected)
                             ? null
                             : ModelChip(
                                 selection: sessionId == null ? pendingModel : chat?.model,
@@ -2188,12 +2240,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                         // 12 at the sides like the header's keys above.
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                         child: Center(
+                          heightFactor: 1.0,
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: AppSpace.floatingWidth),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              physics: const ClampingScrollPhysics(),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
                                 // Banners are capsules too: the pet stands on
                                 // the topmost one (an empty slot is 0 high).
                                 PetPerch(
@@ -2319,17 +2375,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                         if (sessionId != null) ...[
                                           TodoDockSlot(sessionId: sessionId),
                                           GoalDockSlot(sessionId: sessionId),
-                                          ActivityStripSlot(
-                                            sessionId: sessionId,
-                                            onTap: () => _openRunningTrajectory(sessionId),
-                                            // The todo bar shows it, unless it is folded behind the strip.
-                                            todoProgress: ref.watch(dockFoldedProvider),
-                                          ),
+                                          if (readOnly)
+                                            ActivityStripSlot(
+                                              sessionId: sessionId,
+                                              onTap: () => _openRunningTrajectory(sessionId),
+                                              todoProgress: ref.watch(dockFoldedProvider),
+                                            ),
                                         ],
                                         // It gives the activity strip its place while a reply generates.
                                         if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
                                       ],
-                                      accessory: pillsBesideStrip
+                                      accessory: readOnly && pillsBesideStrip
                                           ? _stripRisk(sessionId, autoApprove: chat?.autoApprove ?? false)
                                           : null,
                                     ),
@@ -2395,6 +2451,65 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                   const ReadOnlyBar()
                                 else
                                   Composer(
+                                    contextBar: !typing && (!isChild || running)
+                                        ? DockedActivityHeader(
+                                            sessionId: sessionId,
+                                            onTap: sessionId == null ? null : () => _openRunningTrajectory(sessionId),
+                                            todoProgress: ref.watch(dockFoldedProvider),
+                                            riskChip: pillsBesideStrip
+                                                ? _stripRisk(
+                                                    sessionId,
+                                                    autoApprove: chat?.autoApprove ?? false,
+                                                    compact: true,
+                                                  )
+                                                : null,
+                                            idleChild: !isChild
+                                                ? ComposerContextBar(
+                                                    hostIcon: hostKindIcon(host.kind),
+                                                    hostLabel:
+                                                        ref.watch(hostNameProvider(host)) ??
+                                                        (host.isLocal ? l10n.commonThisPhone : l10n.commonRemoteHost),
+                                                    onHost: () => showHostSheet(
+                                                      context,
+                                                      onManage: () => Navigator.of(context).push(
+                                                        MaterialPageRoute<void>(builder: (_) => const RemoteScreen()),
+                                                      ),
+                                                    ),
+                                                    workspaceLabel: workspace != null
+                                                        ? workspaceTitle(workspace)
+                                                        : inHostDefault
+                                                        ? context.l10n.viewEmptyHostDefaultDirectory
+                                                        : folderLabel(
+                                                            ref.watch(
+                                                              sessionsProvider.select(
+                                                                (s) => s.value
+                                                                    ?.where((session) => session.sessionId == sessionId)
+                                                                    .firstOrNull
+                                                                    ?.cwd,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                    onWorkspace: connected
+                                                        ? () => showWorkspaceSheet(
+                                                            context,
+                                                            onManage: () => Navigator.of(context).push(
+                                                              MaterialPageRoute<void>(
+                                                                builder: (_) => const WorkspacesPage(),
+                                                              ),
+                                                            ),
+                                                          )
+                                                        : null,
+                                                    showNewChatModes: sessionId == null && connected,
+                                                    folderLabel: !hasFolders
+                                                        ? null
+                                                        : newFolder == null
+                                                        ? context.l10n.shellFolders
+                                                        : context.l10n.shellFolderLabel(newFolder.name),
+                                                    onFolder: hasFolders ? _pickNewChatFolder : null,
+                                                  )
+                                                : null,
+                                          )
+                                        : null,
                                     hardwareEnterSends: ref.watch(settingsProvider.select((s) => s.hardwareEnterSends)),
                                     // The send sound plays from _send, once the message has gone.
                                     sendSound: false,
@@ -2470,6 +2585,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                           ),
                                   ),
                               ],
+                              ),
                             ),
                           ),
                         ),
@@ -2523,10 +2639,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   }
 
   /// 「自动允许中」/「完全权限」 beside the activity strip while a reply generates.
-  Widget? _stripRisk(String sessionId, {required bool autoApprove}) {
+  Widget? _stripRisk(String sessionId, {required bool autoApprove, bool compact = false}) {
     if (autoApprove) {
       return StripRiskChip.autoApprove(
         context,
+        compact: compact,
         onDisable: () => ref.read(chatProvider(sessionId).notifier).setAutoApprove(false),
       );
     }
@@ -2535,6 +2652,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     return StripRiskChip.permission(
       context,
       preset: risky,
+      compact: compact,
       onTap: () => unawaited(showPermissionSheet(context, sessionId)),
     );
   }
@@ -2762,11 +2880,18 @@ class _ChatLayout extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     final width = size.width;
-    // Height unbounded, as under a bottom-anchored Positioned: the slots
-    // shrink-wrap their content (their Centers would fill a bounded height).
+    // Height unbounded for header so it shrink-wraps its content.
     final along = BoxConstraints(minWidth: width, maxWidth: width);
-    final composer = layoutChild(_Slot.composer, along);
-    final top = size.height - composer.height;
+    final header = layoutChild(_Slot.header, along);
+    positionChild(_Slot.header, Offset.zero);
+
+    // Reserve room for the header plus a visible chat viewport slice so narrow
+    // freeform windows / large font scales never let the composer or bottom veil
+    // swallow the header and message body (#2943).
+    final reservedTop = math.min(size.height * 0.5, header.height + 96.0);
+    final maxComposerHeight = math.max(0.0, size.height - reservedTop);
+    final composer = layoutChild(_Slot.composer, BoxConstraints(minWidth: width, maxWidth: width, maxHeight: maxComposerHeight));
+    final top = math.max(0.0, size.height - composer.height);
     positionChild(_Slot.composer, Offset(0, top));
     veilHeight.value = math.max(0, composer.height - overlap);
 
@@ -2774,15 +2899,13 @@ class _ChatLayout extends MultiChildLayoutDelegate {
     positionChild(_Slot.body, Offset.zero);
     layoutChild(_Slot.veil, BoxConstraints.tight(size));
     positionChild(_Slot.veil, Offset.zero);
-    final header = layoutChild(_Slot.header, along);
-    positionChild(_Slot.header, Offset.zero);
     // Web content cannot paint or receive touches on native navigation/input.
     layoutChild(_Slot.pluginOverlay, BoxConstraints.tight(Size(width, math.max(0, top - header.height))));
     positionChild(_Slot.pluginOverlay, Offset(0, header.height));
 
     final paletteWidth = math.max(0.0, width - 2 * _side);
     final palette = layoutChild(_Slot.palette, BoxConstraints(minWidth: paletteWidth, maxWidth: paletteWidth));
-    positionChild(_Slot.palette, Offset(_side, top - _gap - palette.height));
+    positionChild(_Slot.palette, Offset(_side, math.max(0.0, top - _gap - palette.height)));
     if (uiTraceEnabled) {
       uiTrace('chat', 'slots', {
         'width': size.width,

@@ -8,12 +8,15 @@ import '../../runtime/local_footprint.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/account_state.dart';
 import '../../state/android_features.dart';
+import '../../state/appearance_state.dart';
 import '../../state/ask_ai.dart' show askAiAvailableProvider;
 import '../../state/balance_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/engine_settings_state.dart';
 import '../../state/features_state.dart';
 import '../../state/hosts_state.dart';
+import '../../state/model_defaults_state.dart';
+import '../../state/models_state.dart';
 import '../../state/phone_state.dart';
 import '../../state/plugins_state.dart';
 import '../../state/sessions_state.dart';
@@ -21,11 +24,13 @@ import '../../state/settings_state.dart';
 import '../../state/system_actions_state.dart';
 import '../../state/ui_mode_state.dart';
 import '../../state/update_state.dart';
+import '../../ui_config/ui_config.dart' show uiThemeModeProvider;
 import '../account/account_page.dart';
 import '../account/account_widgets.dart';
 import '../chat/balance_widgets.dart' show formatMoney;
 import '../common/ask_ai.dart';
 import '../common/overview_card.dart';
+import '../common/pressable.dart';
 import '../common/search_capsule.dart';
 import '../common/status_chip.dart';
 import '../engine/engine_screen.dart';
@@ -37,7 +42,6 @@ import '../features/feature_catalog.dart' show communityPage;
 import '../features/feature_format.dart' show permissionName;
 import '../features/permission_page.dart';
 import '../onboarding/api_key_page.dart' show maskApiKey;
-import '../pets/pet_settings_page.dart';
 import '../phone/phone_control_screen.dart';
 import '../phone/system_actions_page.dart';
 import '../plugins/plugins_screen.dart';
@@ -103,11 +107,25 @@ class SettingsScreen extends ConsumerWidget {
     Widget? text(String? value, {Color? color}) =>
         value == null ? null : Text(value, style: color == null ? null : TextStyle(color: color));
 
-    // AI.
+    // AI & Core Bento live statuses.
     final permission = _permissionValue(ref);
     final prefs = canEditReplyPrefs(ref)
         ? (replyPrefsSummary(ref) == null ? l10n.commonNotSet : l10n.hubValueSet)
         : null;
+    // Read only once the host's settings are at hand: the hub asks for nothing.
+    final search = ref.exists(engineSettingsProvider) ? ref.watch(engineSettingsProvider).value : null;
+    final defaultSel = search == null ? null : defaultModelSelection(search);
+    final catalog = ref.exists(currentModelCatalogProvider) ? ref.watch(currentModelCatalogProvider) : null;
+    final modelName = defaultSel == null
+        ? null
+        : (findModel(catalog, defaultSel)?.name ?? defaultSel.model);
+    final accent = ref.watch(accentProvider);
+    final themeSeed = accent.seedFor(Theme.of(context).brightness);
+    final themeModeLabel = switch (ref.watch(uiThemeModeProvider.select((s) => s.value))) {
+      ThemeMode.light => l10n.commonLight,
+      ThemeMode.dark => l10n.commonDark,
+      ThemeMode.system => l10n.commonFollowSystem,
+    };
     // 能力.
     final phone = android || ios ? ref.watch(phoneProvider) : null;
     final phoneValue = phone == null || !phone.loaded || !phone.status.ready
@@ -117,9 +135,11 @@ class SettingsScreen extends ConsumerWidget {
         : (ios ? phone.status.bridgeListening : phone.status.a11y.ok)
         ? l10n.pluginsTurnedOn
         : l10n.hubValueOneStep;
-    final plugins = ref.watch(installedPluginsProvider.select((s) => s.value?.length));
-    // Read only once the host's settings are at hand: the hub asks for nothing.
-    final search = ref.exists(engineSettingsProvider) ? ref.watch(engineSettingsProvider).value : null;
+    final phoneOk = phoneValue == l10n.pluginsTurnedOn;
+    final phoneWarn = phoneValue == l10n.hubValueOneStep;
+    final plugins = ref.watch(
+      installedPluginsProvider.select((s) => s.value?.where((b) => bundleGroup(b) == BundleGroup.installed).length),
+    );
     final newApi = search == null
         ? null
         : search.valueOf(const FieldRef(WebSearchSettingsPage.webNs, ['searchProvider'])) == 'deepseek-search-api';
@@ -144,52 +164,108 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ),
         const SettingsOverview(),
+        // 2×2 Architectural Core Bento Grid: the four pillars reached 90% of the time.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _SettingsBentoTile(
+                      spot: SettingsIndex.entry(SettingsPageId.models),
+                      icon: AppIcons.providers,
+                      tint: SettingsHues.ai,
+                      value: modelName ?? l10n.catalogModelsSummary,
+                      onTap: () => _push(context, const ProvidersPage()),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _SettingsBentoTile(
+                      spot: SettingsIndex.entry(SettingsPageId.permission),
+                      icon: AppIcons.permissions,
+                      tint: SettingsHues.ai,
+                      value: permission?.$1 ?? l10n.commonDefault,
+                      valueColor: permission?.$2 == true ? colors.warning : null,
+                      onTap: () => _push(context, PermissionPage(sessionId: ref.read(currentSessionProvider))),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: android || ios
+                        ? _SettingsBentoTile(
+                            spot: SettingsIndex.entry(SettingsPageId.phone),
+                            icon: AppIcons.phoneControl,
+                            tint: SettingsHues.abilities,
+                            value: phoneValue ?? l10n.hubValueOff,
+                            valueColor: phoneWarn
+                                ? colors.warning
+                                : phoneOk
+                                ? colors.success
+                                : null,
+                            onTap: () => _push(context, const PhoneControlScreen()),
+                          )
+                        : _SettingsBentoTile(
+                            spot: SettingsIndex.entry(SettingsPageId.systemActions),
+                            icon: AppIcons.phoneControl,
+                            tint: SettingsHues.abilities,
+                            value: ref.watch(systemActionsProvider.select((s) => s.enabled))
+                                ? l10n.pluginsTurnedOn
+                                : l10n.hubValueOff,
+                            onTap: () => _push(context, const SystemActionsPage()),
+                          ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _SettingsBentoTile(
+                      spot: SettingsIndex.entry(SettingsPageId.appearance),
+                      icon: AppIcons.theme,
+                      tint: SettingsHues.appearance,
+                      value: '${accent.label} · $themeModeLabel',
+                      valueLeading: AccentDot(color: themeSeed, size: 8.5),
+                      onTap: () => _push(context, const AppearancePage()),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         SettingsSection(
-          title: l10n.hubGroupAi,
+          title: l10n.hubSettingsAppearance,
           children: [
             SettingsTile(
-              icon: AppIcons.providers,
-              tint: SettingsHues.ai,
-              spot: SettingsIndex.entry(SettingsPageId.models),
-              onTap: () => _push(context, const ProvidersPage()),
-            ),
-            SettingsTile(
-              icon: AppIcons.permissions,
-              tint: SettingsHues.ai,
-              spot: SettingsIndex.entry(SettingsPageId.permission),
-              value: text(permission?.$1, color: permission?.$2 == true ? colors.warning : null),
-              onTap: () => _push(context, PermissionPage(sessionId: ref.read(currentSessionProvider))),
-            ),
-            SettingsTile(
               icon: AppIcons.profile,
-              tint: SettingsHues.ai,
+              tint: SettingsHues.appearance,
               spot: SettingsIndex.entry(SettingsPageId.personalization),
               value: text(prefs),
               onTap: () => _push(context, const PersonalizationPage()),
+            ),
+            SettingsSegmentTile<double>(
+              icon: AppIcons.textSize,
+              tint: SettingsHues.appearance,
+              spot: Spots.chatTextSize,
+              segments: [for (final (scale, label) in chatTextScales) PillSegment(scale, label)],
+              selected: settings.chatTextScale,
+              onChanged: (scale) => unawaited(notifier.setChatTextScale(scale)),
+            ),
+            SettingsSwitchTile(
+              icon: AppIcons.foldTurns,
+              tint: SettingsHues.appearance,
+              spot: Spots.foldTurns,
+              value: settings.foldCompletedTurns,
+              onChanged: (v) => unawaited(notifier.setFoldCompletedTurns(v)),
             ),
           ],
         ),
         SettingsSection(
           title: l10n.hubGroupCapabilities,
           children: [
-            if (android || ios)
-              SettingsTile(
-                icon: AppIcons.phoneControl,
-                tint: SettingsHues.abilities,
-                spot: SettingsIndex.entry(SettingsPageId.phone),
-                value: text(phoneValue, color: phoneValue == l10n.hubValueOneStep ? colors.warning : null),
-                onTap: () => _push(context, const PhoneControlScreen()),
-              )
-            else
-              SettingsTile(
-                icon: AppIcons.phoneControl,
-                tint: SettingsHues.abilities,
-                spot: SettingsIndex.entry(SettingsPageId.systemActions),
-                value: text(
-                  ref.watch(systemActionsProvider.select((s) => s.enabled)) ? l10n.pluginsTurnedOn : l10n.hubValueOff,
-                ),
-                onTap: () => _push(context, const SystemActionsPage()),
-              ),
             SettingsTile(
               icon: AppIcons.webSearch,
               tint: SettingsHues.abilities,
@@ -218,28 +294,6 @@ class SettingsScreen extends ConsumerWidget {
             ),
             // The plugins' own settings sections, when the host has any.
             ...pluginSettingsTiles(ref, tint: SettingsHues.abilities),
-          ],
-        ),
-        SettingsSection(
-          title: l10n.hubSettingsAppearance,
-          children: [
-            const AppearanceEntryTile(tint: SettingsHues.appearance),
-            SettingsSegmentTile<double>(
-              icon: AppIcons.textSize,
-              tint: SettingsHues.appearance,
-              spot: Spots.chatTextSize,
-              segments: [for (final (scale, label) in chatTextScales) PillSegment(scale, label)],
-              selected: settings.chatTextScale,
-              onChanged: (scale) => unawaited(notifier.setChatTextScale(scale)),
-            ),
-            SettingsSwitchTile(
-              icon: AppIcons.foldTurns,
-              tint: SettingsHues.appearance,
-              spot: Spots.foldTurns,
-              value: settings.foldCompletedTurns,
-              onChanged: (v) => unawaited(notifier.setFoldCompletedTurns(v)),
-            ),
-            const PetEntryTile(tint: SettingsHues.appearance),
           ],
         ),
         SettingsSection(
@@ -488,6 +542,114 @@ class _SettingsOverviewState extends ConsumerState<SettingsOverview> {
           text: [l10n.hubSettingsEngine, engine.label, if (dsh != null) 'DSH $dsh'].join(' · '),
         ),
         onFooterTap: () => _push(const EngineScreen()),
+      ),
+    );
+  }
+}
+
+/// Sculptural Bento card for the 4 core high-frequency Settings Hub pillars.
+class _SettingsBentoTile extends StatelessWidget {
+  const _SettingsBentoTile({
+    required this.spot,
+    required this.icon,
+    required this.tint,
+    required this.value,
+    required this.onTap,
+    this.valueColor,
+    this.valueLeading,
+  });
+
+  final SettingSpot spot;
+  final IconData icon;
+  final int tint;
+  final String value;
+  final Color? valueColor;
+  final Widget? valueLeading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final colors = DshColors.of(context);
+    final title = spot.title(l10n);
+    const radius = BorderRadius.all(Radius.circular(14));
+    const shape = RoundedSuperellipseBorder(borderRadius: radius);
+    return SpotAnchor(
+      spot: spot,
+      child: Pressable(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: shape,
+            shadows: [
+              BoxShadow(
+                color: scheme.shadow.withValues(alpha: dark ? 0.20 : 0.03),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: GlassSurface(
+            tier: GlassTier.card,
+            borderRadius: radius,
+            child: Material(
+              type: MaterialType.transparency,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                splashFactory: rowSplash(context),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 12, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          SettingsIcon(icon, tint: tint),
+                          const Spacer(),
+                          Icon(AppIcons.disclosure, size: 13.5, color: colors.textTertiary),
+                        ],
+                      ),
+                      const SizedBox(height: 11),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2.5),
+                      Row(
+                        children: [
+                          if (valueLeading case final lead?) ...[lead, const SizedBox(width: 5)],
+                          Expanded(
+                            child: Text(
+                              value,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 11.5,
+                                color: valueColor ?? colors.textTertiary,
+                                fontWeight: valueColor != null ? FontWeight.w600 : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

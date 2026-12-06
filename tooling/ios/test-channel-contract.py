@@ -26,7 +26,7 @@ class SpeechChannelContract(unittest.TestCase):
         # These are reviewed in CHANNEL_COVERAGE.md. Some are OHOS/Android-only;
         # unresolved iOS capabilities remain visible there until implemented.
         exceptions = {
-            'dsh/attachment-files', 'dsh/authorized-workspaces', 'dsh/dynamic_color', 'dsh/media_video',
+            'dsh/attachment-files', 'dsh/authorized-workspaces', 'dsh/dynamic_color',
             'dsh/paste', 'dsh/phone/preview', 'dsh/phone/operator', 'dsh/picture_shortcut',
             'dsh/secrets', 'dsh/streaming_asr', 'dsh/update', 'dsh/web-files', 'dsh/companion_reminders', 'dsh/companion_maps', 'dsh/companion_embeddings',
             'dsh/companion/always_on', 'dsh/companion_screen/state', 'dsh/companion', 'dsh/phone/trace',
@@ -56,6 +56,18 @@ class SpeechChannelContract(unittest.TestCase):
         self.assertIn("invokeMethod<String>('saveVideoFile'", dart)
         native = swift.split('private final class MediaChannel', 1)[1].split('// MARK: - dsh/notify', 1)[0]
         self.assertIn('case "saveVideoFile":', native)
+        self.assertIn('case "readClipboardImage":', native)
+
+    def test_media_video_and_streaming_pcm_have_native_handlers(self):
+        launch = (ROOT / 'app/ios/Runner/LaunchChannel.swift').read_text()
+        plugin = (ROOT / 'app/ios/Runner/DshPlugin.swift').read_text()
+        voice = (ROOT / 'app/ios/Runner/VoiceChannel.swift').read_text()
+        self.assertIn('MediaVideoChannel(messenger: messenger, textures: registrar.textures())', plugin)
+        self.assertIn('FlutterMethodChannel(name: "dsh/media_video"', launch)
+        media_video = launch.split('final class MediaVideoChannel', 1)[1]
+        for method in ('open', 'poster', 'play', 'pause', 'seek', 'speed', 'state', 'close'):
+            self.assertIn(f'case "{method}":', media_video)
+        self.assertIn('case "streamingPcm":', voice)
 
 
 class IOSProjectSourceContract(unittest.TestCase):

@@ -209,6 +209,7 @@ test('engine refusals map to stable codes without leaking host details', async (
     [Object.assign(new Error('x'), { code: 'not-found' }), 404, 'not-found'],
     [Object.assign(new Error('/private/path leaked'), { code: 'unavailable' }), 503, 'unavailable'],
     [Object.assign(new Error('/private/path leaked'), { name: 'SessionAlreadyOwnedError' }), 409, 'writer-held'],
+    [Object.assign(new Error('/private/path leaked'), { name: 'SessionPersistenceNotFoundError' }), 404, 'not-found'],
     [new Error('/private/path leaked'), 500, 'failed'],
   ]) {
     const h = harness({ fail: error });

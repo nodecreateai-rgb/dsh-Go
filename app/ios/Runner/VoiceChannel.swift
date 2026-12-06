@@ -23,6 +23,7 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
   private var sink: FlutterEventSink?
   private var session: VoiceSession?
   private var sessionId: Int?
+  private var pcmSession: Int?
 
   init(messenger: any FlutterBinaryMessenger) {
     methods = FlutterMethodChannel(name: "dsh/voice", binaryMessenger: messenger)
@@ -70,7 +71,19 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
     case "startRecognizer": startRecognizer(args, result: result)
     case "startRecorder":
       let seconds = min(max(args["maxSeconds"] as? Int ?? 60, 1), 600)
-      begin(args, result: result) { RecorderSession(maxSeconds: seconds, emit: $0) }
+      begin(args, result: result) { [weak self] emit in
+        RecorderSession(maxSeconds: seconds, emit: emit, pcmTap: { [weak self] frame in
+          self?.emitPcmFrame(frame)
+        })
+      }
+    case "streamingPcm":
+      let tapId = args["pcmSession"] as? Int ?? 0
+      if args["source"] is String, tapId > 0 {
+        pcmSession = tapId
+      } else if tapId == 0 || pcmSession == tapId {
+        pcmSession = nil
+      }
+      result(nil)
     case "stop":
       guard let session else { return result(nil) }
       session.finish(result)
@@ -156,6 +169,16 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
       session = nil
       sessionId = nil
     }
+  }
+
+  private func emitPcmFrame(_ frame: Data) {
+    guard let tapId = pcmSession else { return }
+    sink?([
+      "type": "pcm",
+      "bytes": FlutterStandardTypedData(bytes: frame),
+      "rate": 16000,
+      "pcmSession": tapId,
+    ])
   }
 
   private func endSession() {
@@ -262,16 +285,20 @@ private final class RecorderSession: VoiceSession {
 
   private static let sampleRate = 16_000
   private static let bytesPerSample = 2
+  private static let streamFrameBytes = 640
 
   private let emit: VoiceEmit
+  private let pcmTap: ((Data) -> Void)?
   private let maxBytes: Int
   private let microphone = Microphone()
   private var pcm = Data()
+  private var streamBuffer = Data()
   private var over = false
 
-  init(maxSeconds: Int, emit: @escaping VoiceEmit) {
+  init(maxSeconds: Int, emit: @escaping VoiceEmit, pcmTap: ((Data) -> Void)? = nil) {
     maxBytes = maxSeconds * Self.sampleRate * Self.bytesPerSample
     self.emit = emit
+    self.pcmTap = pcmTap
     microphone.onRevoked = { [weak self] in
       guard let self, !self.over else { return }
       self.discard()
@@ -312,11 +339,20 @@ private final class RecorderSession: VoiceSession {
     over = true
     microphone.stop()
     pcm = Data()
+    streamBuffer = Data()
   }
 
   private func add(_ chunk: Data, level: Double) {
     guard !over else { return }
     emit(["type": "level", "value": level])
+    if let pcmTap, !chunk.isEmpty {
+      streamBuffer.append(chunk)
+      while streamBuffer.count >= Self.streamFrameBytes {
+        let frame = Data(streamBuffer.prefix(Self.streamFrameBytes))
+        streamBuffer.removeFirst(Self.streamFrameBytes)
+        pcmTap(frame)
+      }
+    }
     guard pcm.count < maxBytes else { return }
     pcm.append(chunk.prefix(maxBytes - pcm.count))
     if pcm.count >= maxBytes { emit(["type": "limit"]) }

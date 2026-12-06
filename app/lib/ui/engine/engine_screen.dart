@@ -130,7 +130,7 @@ class EngineScreen extends ConsumerWidget {
           children: [
             if (!failureCard)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: EngineActions(phase: status.phase),
               ),
             // iOS gives each run a new Environment, so only HarmonyOS has this limit.
@@ -148,6 +148,8 @@ class EngineScreen extends ConsumerWidget {
               title: l10n.hubEngineStartup,
               children: [
                 SettingsSwitchTile(
+                  icon: AppIcons.power,
+                  tinted: false,
                   spot: Spots.autoStart,
                   value: settings.autoStartLocal,
                   onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setAutoStartLocal(v)),
@@ -160,7 +162,7 @@ class EngineScreen extends ConsumerWidget {
             ),
             if (!missing)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: Consumer(
                   builder: (context, ref, _) => TerminalCard(
                     title: l10n.phoneEngineLogs,
@@ -174,6 +176,8 @@ class EngineScreen extends ConsumerWidget {
               title: l10n.commonMore,
               children: [
                 SettingsTile(
+                  icon: AppIcons.keepAlive,
+                  tinted: false,
                   spot: SettingsIndex.entry(SettingsPageId.background),
                   subtitle: guest
                       ? l10n.phoneEngineKeepAliveHint
@@ -183,6 +187,8 @@ class EngineScreen extends ConsumerWidget {
                   onTap: () => _push(context, const BackgroundGuidePage()),
                 ),
                 SettingsTile(
+                  icon: AppIcons.diagnostics,
+                  tinted: false,
                   spot: SettingsIndex.entry(SettingsPageId.diagnostics),
                   subtitle: l10n.phoneEngineDiagnosticsHint,
                   onTap: () => _push(context, const DiagnosticsPage()),
@@ -226,9 +232,9 @@ class EngineActions extends ConsumerWidget {
 
   final RuntimePhase phase;
 
-  /// Capsule height.
-  static const height = 44.0;
-  static const gap = 10.0;
+  /// Tactile squircle action button height.
+  static const height = 38.0;
+  static const gap = 8.0;
 
   Future<void> _confirmStop(BuildContext context, WidgetRef ref) async {
     final ok = await showAppDialog<bool>(
@@ -326,8 +332,12 @@ class _Capsule extends StatelessWidget {
     final enabled = onTap != null;
     final bg = primary && enabled
         ? scheme.primary
-        : (dark ? Colors.white.withValues(alpha: 0.08) : scheme.onSurface.withValues(alpha: 0.06));
+        : (dark ? const Color(0xFF151923) : const Color(0xFFFFFFFF));
     final fg = primary && enabled ? scheme.onPrimary : scheme.onSurface;
+    final rim = primary && enabled
+        ? Colors.transparent
+        : (dark ? Colors.white.withValues(alpha: 0.09) : scheme.onSurface.withValues(alpha: 0.08));
+    const shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(11)));
     final duration = AppMotion.of(context, AppMotion.standard);
     return Semantics(
       button: true,
@@ -339,38 +349,56 @@ class _Capsule extends StatelessWidget {
         duration: duration,
         child: Material(
           color: Colors.transparent,
-          shape: const StadiumBorder(),
+          shape: shape,
           clipBehavior: Clip.antiAlias,
           child: AnimatedContainer(
             duration: duration,
             curve: AppMotion.std,
             constraints: const BoxConstraints(minHeight: EngineActions.height),
-            decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
+            decoration: ShapeDecoration(
+              color: bg,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(11)),
+                side: BorderSide(color: rim, width: 0.5),
+              ),
+              shadows: [
+                if (!primary)
+                  BoxShadow(
+                    color: scheme.shadow.withValues(alpha: dark ? 0.16 : 0.03),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1.5),
+                  ),
+              ],
+            ),
             child: InkWell(
               onTap: onTap,
               splashFactory: rowSplash(context),
               highlightColor: fg.withValues(alpha: 0.08),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     SizedBox.square(
-                      dimension: 20,
+                      dimension: 16,
                       child: busy
                           ? Padding(
-                              padding: const EdgeInsets.all(2.5),
-                              child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                              padding: const EdgeInsets.all(1.5),
+                              child: CircularProgressIndicator(strokeWidth: 1.8, color: fg),
                             )
-                          : Icon(icon, size: 20, color: fg),
+                          : Icon(icon, size: 15.5, color: fg),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5.5),
                     Flexible(
                       child: Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(color: fg),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
                       ),
                     ),
                   ],

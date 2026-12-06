@@ -17,6 +17,7 @@ import '../theme/shapes.dart';
 import '../theme/sheet_recede.dart';
 import '../theme/surfaces.dart';
 import '../theme/theme_style.dart';
+import 'expand_reveal.dart';
 import 'sheet_title_bar.dart';
 import 'sheet_dismissal.dart';
 
@@ -30,8 +31,12 @@ export 'sheet_dismissal.dart' show SheetDismissal, SheetDismissScope, SheetDragH
 const double kSheetGutter = SheetTitleBar.inset;
 
 /// 分组小标题的字:[SheetGroup]、`ListPageCard`、`SettingsSection` 共用一种。
-TextStyle? groupTitleStyle(BuildContext context) =>
-    Theme.of(context).textTheme.labelLarge?.copyWith(color: DshColors.of(context).textTertiary);
+TextStyle? groupTitleStyle(BuildContext context) => Theme.of(context).textTheme.labelMedium?.copyWith(
+  fontSize: 11.5,
+  fontWeight: FontWeight.w600,
+  letterSpacing: 0.25,
+  color: DshColors.of(context).textTertiary,
+);
 
 /// 标记"这里是 showAppSheet 弹出的弹层",让 [SheetGroup] 默认用弹层留白。
 class _InAppSheet extends InheritedWidget {
@@ -322,7 +327,7 @@ class _HeldDragRecognizer extends VerticalDragGestureRecognizer {
   bool isPointerAllowed(PointerEvent event) => holds.held && super.isPointerAllowed(event);
 }
 
-/// 玻璃弹层顶部的拖把手(36×4,次级文字色 35%)。
+/// 玻璃弹层顶部的精致拖把手(32×3.5)。
 class SheetDragHandle extends StatelessWidget {
   const SheetDragHandle({super.key, this.onDismiss});
 
@@ -331,16 +336,15 @@ class SheetDragHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.35);
-    final mark = Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 12),
-      child: Container(
-        width: 36,
-        height: 4,
-        decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
-      ),
+    final color = Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.28);
+    final mark = Container(
+      width: 32,
+      height: 3.5,
+      decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
     );
-    if (onDismiss == null) return mark;
+    if (onDismiss == null) {
+      return Padding(padding: const EdgeInsets.only(top: 8, bottom: 8), child: mark);
+    }
     return Semantics(
       button: true,
       label: context.l10n.commonClose,
@@ -352,7 +356,7 @@ class SheetDragHandle extends StatelessWidget {
         onTap: onDismiss,
         child: SizedBox(
           width: double.infinity,
-          height: 48,
+          height: 24,
           child: Center(child: mark),
         ),
       ),
@@ -393,20 +397,27 @@ class SheetGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final horizontal = _InAppSheet.of(context) ? kSheetGutter : 16.0;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final themeStyle = DshThemeStyle.of(context);
-    final radius = themeStyle.pack == null ? AppShape.radiusLg : themeStyle.scaledBorderRadius(AppShape.lg);
+    final radius = themeStyle.pack == null
+        ? const BorderRadius.all(Radius.circular(14))
+        : themeStyle.scaledBorderRadius(14);
     final shape = themeStyle.pack == null
-        ? const RoundedSuperellipseBorder(borderRadius: AppShape.radiusLg)
+        ? const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(14)))
         : themeStyle.shapeFor(radius);
+    final dividerColor = dark
+        ? Colors.white.withValues(alpha: 0.065)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.06);
     return Padding(
-      padding: margin ?? EdgeInsets.symmetric(horizontal: horizontal, vertical: 6),
+      padding: margin ?? EdgeInsets.symmetric(horizontal: horizontal, vertical: 5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
           if (title case final label?)
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
               child: Semantics(header: true, child: Text(label, style: groupTitleStyle(context))),
             ),
           GlassSurface(
@@ -418,11 +429,23 @@ class SheetGroup extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               shape: shape,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final (index, child) in children.indexed) ...[if (index > 0) const SizedBox(height: 2), child],
+                    for (final (index, child) in children.indexed) ...[
+                      if (index > 0 &&
+                          child is! ExpandReveal &&
+                          child is! Divider &&
+                          child is! SizedBox &&
+                          children[index - 1] is! ExpandReveal &&
+                          children[index - 1] is! Divider)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: SizedBox(height: 0.5, child: ColoredBox(color: dividerColor)),
+                        ),
+                      child,
+                    ],
                   ],
                 ),
               ),

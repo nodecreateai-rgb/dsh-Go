@@ -87,6 +87,8 @@
   "shellMoveToFolder": "Move to folder",
   "shellMoveOutOfFolder": "Move out of folder",
   "shellDeleteFolder": "Delete folder",
+  "shellDeleteFolderConfirmTitle": "Delete “{name}”?",
+  "shellDeleteFolderConfirmBody": "The folder will be removed. Its conversations will stay in your chat list.",
   "shellDragToReorder": "Drag to reorder",
   "shellSelectChats": "Select chats",
   "shellSelectedCount": "{count, plural, =1{1 selected} other{{count} selected}}",

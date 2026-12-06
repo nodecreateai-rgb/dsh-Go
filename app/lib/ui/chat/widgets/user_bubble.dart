@@ -17,6 +17,12 @@ import 'message_selection.dart';
 import 'quote_chip.dart';
 import 'theme_role_tag.dart';
 
+/// Visual prominence for a compact action pill under a pending user bubble.
+enum PendingActionTone { primary, secondary, muted, danger }
+
+/// One compact action under a pending / queued user message.
+typedef PendingAction = ({String label, VoidCallback onTap, PendingActionTone tone});
+
 /// 用户消息:**右对齐的软气泡**,比页面深一档,像"按进去"的。
 ///
 /// 禁配:气泡底上只用主文字 / 次级文字;三级文字(4.32)与主色(4.22)
@@ -53,8 +59,8 @@ class UserBubble extends StatelessWidget {
   final String? pendingLabel;
   final IconData pendingIcon;
 
-  /// Small text actions after the pending label ("改为插话", "撤回").
-  final List<(String, VoidCallback)> pendingActions;
+  /// Compact micro-pill actions after the pending label ("立即发送", "改为插话", "撤回").
+  final List<PendingAction> pendingActions;
 
   /// "编辑后重发" in the selection toolbar and the full menu. Optimistic
   /// bubbles leave it out; they have "撤回" instead.
@@ -109,7 +115,7 @@ class UserBubble extends StatelessWidget {
       ThemeUserBubbleStyle.gradient => scheme.onPrimary,
       _ => surfaces.onUserBubble,
     };
-    final style = AppType.chatBody(context, color: textColor);
+    final style = AppType.chatBody(context, scale: 0.98, height: 1.46, color: textColor);
     // A generation request (generation mode's parameter header on the first
     // line): the description is the bubble, the parameters a small line under
     // the bubble; the header itself is for the host's plugin.
@@ -128,17 +134,37 @@ class UserBubble extends StatelessWidget {
           // The quote is display too: credentials in it stay masked.
           BubbleQuote(
             maskSecrets(quote, mark: '•'),
-            color: bubbleVariant == ThemeUserBubbleStyle.gradient ? textColor : null,
+            color: themeStyle.pack == null || bubbleVariant == ThemeUserBubbleStyle.gradient ? textColor : null,
           ),
           if (body.isNotEmpty) ...[const SizedBox(height: 6), content],
         ],
       );
     }
 
-    // Its own semantics node, carrying the text; a screen reader's long-press
-    // opens the menu.
+    // Signature asymmetric modern chat bubble (Obsidian in light, deep Cobalt in dark).
     final Decoration bubbleDecoration = themeStyle.pack == null
-        ? ShapeDecoration(color: surfaces.userBubble, shape: AppShape.bubble)
+        ? ShapeDecoration(
+            color: surfaces.userBubble,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(17),
+                topRight: Radius.circular(17),
+                bottomLeft: Radius.circular(17),
+                bottomRight: Radius.circular(5),
+              ),
+              side: BorderSide(
+                color: Colors.white.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.10 : 0.08),
+                width: 0.5,
+              ),
+            ),
+            shadows: [
+              BoxShadow(
+                color: scheme.shadow.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.24 : 0.08),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          )
         : switch (bubbleVariant) {
             ThemeUserBubbleStyle.soft => ShapeDecoration(color: surfaces.userBubble, shape: themeStyle.bubbleShape()),
             ThemeUserBubbleStyle.outlined => ShapeDecoration(
@@ -175,7 +201,7 @@ class UserBubble extends StatelessWidget {
         decoration: bubbleDecoration,
         child: Padding(
           padding: themeStyle.pack == null
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+              ? const EdgeInsets.symmetric(horizontal: 13, vertical: 8.5)
               : EdgeInsets.symmetric(horizontal: themeStyle.shapes.bubblePadH, vertical: themeStyle.shapes.bubblePadV),
           child: MessageSelection(
             text: _shown,
@@ -204,14 +230,14 @@ class UserBubble extends StatelessWidget {
               if (attachments case final a?)
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: pendingLabel == null ? a : Opacity(opacity: 0.72, child: a),
+                  child: pendingLabel == null ? a : Opacity(opacity: 0.86, child: a),
                 ),
               if (attachments != null && shown.trim().isNotEmpty) const SizedBox(height: 8),
               if (shown.trim().isNotEmpty)
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth),
                   child: AnimatedOpacity(
-                    opacity: pendingLabel == null ? 1 : 0.72,
+                    opacity: pendingLabel == null ? 1 : 0.86,
                     duration: AppMotion.of(context, AppMotion.quick),
                     child: bubble,
                   ),
@@ -244,7 +270,7 @@ class _PendingSlot extends StatefulWidget {
 
   final String? label;
   final IconData icon;
-  final List<(String, VoidCallback)> actions;
+  final List<PendingAction> actions;
 
   @override
   State<_PendingSlot> createState() => _PendingSlotState();
@@ -279,50 +305,152 @@ class _PendingSlotState extends State<_PendingSlot> {
   );
 }
 
-/// 乐观气泡下方的状态与文字操作;放不下时按可用宽度换行。
+/// 乐观气泡下方的状态与精巧微胶囊操作条;放不下时按可用宽度自动换行。
 ///
-/// 右端与气泡的直边对齐(缩进 8):只有状态时状态文字留 8;有操作时最后
-/// 一个操作自带左右 8 的点按区,文字同样停在 8 处。
+/// 无操作时显示轻盈的右对齐状态脚注;有操作时收敛进一颗贴合气泡右沿的
+/// 轻描边微胶囊操作台,用色阶区分主操作(立即发送)与次要/撤回操作。
 class _PendingMeta extends StatelessWidget {
   const _PendingMeta({required this.label, required this.icon, required this.actions});
 
   final String label;
   final IconData icon;
-  final List<(String, VoidCallback)> actions;
+  final List<PendingAction> actions;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = DshColors.of(context).textTertiary;
-    final style = theme.textTheme.labelSmall?.copyWith(color: muted);
+    final scheme = theme.colorScheme;
+    final dsh = DshColors.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final muted = dsh.textTertiary;
+
+    final iconColor = switch (icon) {
+      AppIcons.steer => scheme.primary,
+      AppIcons.error => dsh.danger,
+      AppIcons.paused => dsh.warning,
+      _ => muted,
+    };
+
+    if (actions.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 5, right: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 11.5, color: iconColor),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                style: theme.textTheme.labelSmall?.copyWith(fontSize: 11, color: muted, height: 1.25),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final statusStyle = theme.textTheme.labelSmall?.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      color: scheme.onSurfaceVariant,
+      height: 1.2,
+    );
+
+    Widget pill(PendingAction action) {
+      final (Color bg, Color fg, Color rim, FontWeight weight) = switch (action.tone) {
+        PendingActionTone.primary => (
+          scheme.primary.withValues(alpha: dark ? 0.22 : 0.11),
+          scheme.primary,
+          scheme.primary.withValues(alpha: dark ? 0.38 : 0.24),
+          FontWeight.w600,
+        ),
+        PendingActionTone.secondary => (
+          scheme.onSurface.withValues(alpha: dark ? 0.09 : 0.055),
+          scheme.onSurface.withValues(alpha: 0.85),
+          scheme.outlineVariant.withValues(alpha: dark ? 0.42 : 0.58),
+          FontWeight.w500,
+        ),
+        PendingActionTone.muted => (
+          scheme.onSurface.withValues(alpha: dark ? 0.04 : 0.025),
+          scheme.onSurfaceVariant,
+          scheme.outlineVariant.withValues(alpha: dark ? 0.36 : 0.52),
+          FontWeight.w500,
+        ),
+        PendingActionTone.danger => (
+          dsh.danger.withValues(alpha: dark ? 0.18 : 0.09),
+          dsh.danger,
+          dsh.danger.withValues(alpha: dark ? 0.36 : 0.24),
+          FontWeight.w600,
+        ),
+      };
+      return TextButton(
+        onPressed: action.onTap,
+        style: TextButton.styleFrom(
+          backgroundColor: bg,
+          foregroundColor: fg,
+          minimumSize: const Size(0, 23),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(7),
+            side: BorderSide(color: rim, width: 0.5),
+          ),
+          textStyle: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 11,
+            fontWeight: weight,
+            letterSpacing: -0.05,
+            height: 1.15,
+          ),
+        ),
+        child: Text(action.label),
+      );
+    }
+
     return Padding(
-      padding: EdgeInsets.only(top: actions.isEmpty ? 4 : 0, right: actions.isEmpty ? 8 : 0),
-      child: Wrap(
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 4,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.only(top: 6),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: dark ? const Color(0xFF171C27) : const Color(0xFFFFFFFF),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(11),
+            side: BorderSide(
+              color: dark ? Colors.white.withValues(alpha: 0.09) : const Color(0xFFDDE2EC),
+              width: 0.5,
+            ),
+          ),
+          shadows: [
+            BoxShadow(
+              color: scheme.shadow.withValues(alpha: dark ? 0.24 : 0.05),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 4, 5, 4),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 5,
+            runSpacing: 4,
             children: [
-              Icon(icon, size: 12, color: muted),
-              const SizedBox(width: 4),
-              Flexible(child: Text(label, style: style)),
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 12, color: iconColor),
+                    const SizedBox(width: 4),
+                    Flexible(child: Text(label, style: statusStyle)),
+                  ],
+                ),
+              ),
+              for (final action in actions) pill(action),
             ],
           ),
-          for (final (text, onTap) in actions)
-            TextButton(
-              onPressed: onTap,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 32),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                tapTargetSize: MaterialTapTargetSize.padded,
-                visualDensity: VisualDensity.compact,
-                textStyle: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              child: Text(text),
-            ),
-        ],
+        ),
       ),
     );
   }

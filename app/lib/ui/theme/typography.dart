@@ -81,7 +81,8 @@ abstract final class AppType {
   static TextTheme tracked(TextTheme t) {
     if (defaultTargetPlatform != TargetPlatform.iOS) return t;
     const none = TextStyle(letterSpacing: 0);
-    const tight = TextStyle(letterSpacing: -0.2);
+    const tight = TextStyle(letterSpacing: -0.35);
+    const titleTight = TextStyle(letterSpacing: -0.2);
     return t.merge(
       const TextTheme(
         displayLarge: tight,
@@ -89,8 +90,8 @@ abstract final class AppType {
         displaySmall: tight,
         headlineLarge: tight,
         headlineMedium: tight,
-        headlineSmall: tight,
-        titleLarge: tight,
+        headlineSmall: titleTight,
+        titleLarge: titleTight,
         titleMedium: none,
         titleSmall: none,
         bodyLarge: none,
@@ -104,7 +105,7 @@ abstract final class AppType {
   }
 
   /// 等宽样式统一出口 —— 业务代码禁止再写 fontFamily 字面量。
-  static TextStyle mono({double size = 13, FontWeight? weight, Color? color, double height = 1.55}) {
+  static TextStyle mono({double size = 12.2, FontWeight? weight, Color? color, double height = 1.52}) {
     return TextStyle(
       fontFamily: monoFamily,
       fontFeatures: monoFeatures,
@@ -118,11 +119,11 @@ abstract final class AppType {
   }
 
   /// 工具 / 终端输出正文。
-  static TextStyle monoSmall({Color? color}) => mono(size: 12, color: color, height: 1.5);
+  static TextStyle monoSmall({Color? color}) => mono(size: 11.5, color: color, height: 1.48);
 
   /// 参数摘要、命令行、路径 chip、diff 统计。
   static TextStyle monoLabel({Color? color, FontWeight? weight}) =>
-      mono(size: 12, color: color, weight: weight, height: 1.35);
+      mono(size: 11.5, color: color, weight: weight, height: 1.32);
 
   /// 聊天正文(用户气泡与助手正文同源,流式 → 渲染完成不跳字号)。
   ///
@@ -130,15 +131,16 @@ abstract final class AppType {
   /// 主题本身不依赖任何状态。
   static TextStyle chatBody(BuildContext context, {double scale = 1, double? height, Color? color}) {
     final base = Theme.of(context).textTheme.bodyLarge ?? textTheme.bodyLarge!;
-    return base.copyWith(fontSize: (base.fontSize ?? 16) * scale, height: height ?? base.height, color: color);
+    return base.copyWith(fontSize: (base.fontSize ?? 14.2) * scale, height: height ?? base.height, color: color);
   }
 
-  /// 欢迎语 / 空状态大字:大而轻,不靠粗。
-  static TextStyle display({double size = 28, Color? color}) => TextStyle(
+  /// 欢迎语 / 空状态大字:克制紧凑、干净清晰。
+  static TextStyle display({double size = 26, Color? color}) => TextStyle(
     fontFamily: sansFamily,
     fontSize: size,
-    fontWeight: FontWeight.w300,
-    height: 1.25,
+    fontWeight: FontWeight.w500,
+    letterSpacing: -0.35,
+    height: 1.22,
     color: color,
     leadingDistribution: TextLeadingDistribution.even,
   );
@@ -148,18 +150,18 @@ abstract final class AppType {
     fontFamily: sansFamily,
     fontSize: size,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.6,
+    letterSpacing: 0.4,
     height: 1.2,
     color: color,
   );
 
-  /// 分区小标题(「最近会话」「引擎」):小字号 + 字距,替代粗分割线。
+  /// 分区小标题(「最近会话」「引擎」):小字号 + 适度字距,替代粗分割线。
   static TextStyle eyebrow({Color? color}) => TextStyle(
     fontFamily: sansFamily,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.8,
-    height: 1.35,
+    letterSpacing: 0.4,
+    height: 1.3,
     color: color,
     leadingDistribution: TextLeadingDistribution.even,
   );
@@ -186,37 +188,61 @@ abstract final class AppType {
   /// | labelMedium | 12 / 1.35 w600 | Chip、胶囊 |
   /// | labelSmall | 11 / 1.35 | 时间戳、角标 |
   static const textTheme = TextTheme(
-    displayLarge: TextStyle(fontSize: 36, fontWeight: FontWeight.w300, height: 1.2, leadingDistribution: _even),
-    displayMedium: TextStyle(fontSize: 32, fontWeight: FontWeight.w300, height: 1.2, leadingDistribution: _even),
-    displaySmall: TextStyle(fontSize: 28, fontWeight: FontWeight.w300, height: 1.25, leadingDistribution: _even),
-    headlineLarge: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, height: 1.3, leadingDistribution: _even),
-    headlineMedium: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, height: 1.3, leadingDistribution: _even),
-    headlineSmall: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.35, leadingDistribution: _even),
-    titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, height: 1.4, leadingDistribution: _even),
-    titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.45, leadingDistribution: _even),
-    titleSmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.45, leadingDistribution: _even),
-    bodyLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w400, height: 1.65, leadingDistribution: _even),
-    bodyMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w400, height: 1.55, leadingDistribution: _even),
-    bodySmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, height: 1.5, leadingDistribution: _even),
-    labelLarge: TextStyle(
-      fontSize: 14,
+    displayLarge: TextStyle(fontSize: 32, fontWeight: FontWeight.w500, height: 1.18, leadingDistribution: _even),
+    displayMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w500, height: 1.2, leadingDistribution: _even),
+    displaySmall: TextStyle(fontSize: 25, fontWeight: FontWeight.w500, height: 1.22, leadingDistribution: _even),
+    headlineLarge: TextStyle(
+      fontSize: 22,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.4,
+      height: 1.26,
+      leadingDistribution: _even,
+    ),
+    headlineMedium: TextStyle(
+      fontSize: 19,
       fontWeight: FontWeight.w600,
-      height: 1.4,
-      letterSpacing: 0.1,
+      letterSpacing: -0.3,
+      height: 1.28,
+      leadingDistribution: _even,
+    ),
+    headlineSmall: TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.25,
+      height: 1.32,
+      leadingDistribution: _even,
+    ),
+    titleLarge: TextStyle(
+      fontSize: 15.5,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.2,
+      height: 1.34,
+      leadingDistribution: _even,
+    ),
+    titleMedium: TextStyle(fontSize: 14.2, fontWeight: FontWeight.w600, height: 1.38, leadingDistribution: _even),
+    titleSmall: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.36, leadingDistribution: _even),
+    bodyLarge: TextStyle(fontSize: 14.2, fontWeight: FontWeight.w400, height: 1.56, leadingDistribution: _even),
+    bodyMedium: TextStyle(fontSize: 13.2, fontWeight: FontWeight.w400, height: 1.48, leadingDistribution: _even),
+    bodySmall: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w400, height: 1.42, leadingDistribution: _even),
+    labelLarge: TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      letterSpacing: 0.02,
       leadingDistribution: _even,
     ),
     labelMedium: TextStyle(
-      fontSize: 12,
+      fontSize: 11.5,
       fontWeight: FontWeight.w600,
-      height: 1.35,
-      letterSpacing: 0.2,
+      height: 1.26,
+      letterSpacing: 0.05,
       leadingDistribution: _even,
     ),
     labelSmall: TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w400,
-      height: 1.35,
-      letterSpacing: 0.2,
+      fontSize: 10.5,
+      fontWeight: FontWeight.w500,
+      height: 1.24,
+      letterSpacing: 0.1,
       leadingDistribution: _even,
     ),
   );

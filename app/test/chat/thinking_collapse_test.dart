@@ -13,6 +13,7 @@ import 'package:dsh_app/links/app_links.dart';
 import 'package:dsh_app/links/page_links.dart';
 import 'package:dsh_app/state/cot_translation_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
+import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/chat/render/markdown_body.dart';
 import 'package:dsh_app/ui/chat/widgets/thinking_pill.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -179,6 +180,7 @@ void main() {
           ),
         ),
         overrides: [
+          settingsProvider.overrideWith(_ManualReasoningSettings.new),
           currentSessionProvider.overrideWith(() => FixedSession('s1')),
           cotTranslationProvider.overrideWith((ref) async => _limits),
           reasoningTranslatorProvider.overrideWithValue((text, {required limits, sessionId}) async => _translated),
@@ -251,4 +253,9 @@ void main() {
     expect(_body, findsOneWidget);
     expect(_ticker, findsNothing);
   });
+}
+
+class _ManualReasoningSettings extends SettingsController {
+  @override
+  AppSettings build() => const AppSettings(translateReasoning: false, loaded: true);
 }

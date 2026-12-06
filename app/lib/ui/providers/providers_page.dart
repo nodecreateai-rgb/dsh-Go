@@ -176,34 +176,44 @@ class _OfficialAccounts extends ConsumerWidget {
     if (conn != null && !conn.isLocal) {
       final ready = catalogHasDeepSeek(ref.watch(modelCatalogProvider).value);
       row = ListPageRow(
-        leading: const Monogram('DeepSeek'),
+        leading: const Monogram('DeepSeek', size: 30),
+        leadingWidth: 30,
         title: 'DeepSeek',
         subtitle: ready ? l10n.engineFieldConfigured : l10n.engineProvidersNotConfiguredHere,
-        trailing: ProviderDot(ready ? StatusTone.ok : StatusTone.idle),
+        trailing: ProviderDot(
+          ready ? StatusTone.ok : StatusTone.idle,
+          label: ready ? l10n.engineProviderReady : l10n.commonNotSet,
+        ),
       );
     } else {
       final account = ref.watch(accountProvider);
       final settings = ref.watch(settingsProvider);
-      final (String subtitle, StatusTone tone) = switch (account.phase) {
+      final (String subtitle, StatusTone tone, String badge) = switch (account.phase) {
         AccountPhase.signedIn => (
           l10n.engineProvidersAccount(account.profile?.displayName ?? l10n.commonSignedIn),
           StatusTone.ok,
+          l10n.engineProviderReady,
         ),
-        AccountPhase.signingIn => (l10n.engineProvidersSigningIn, StatusTone.busy),
-        _ when settings.hasApiKey => ('API Key · ${maskApiKey(settings.apiKey)}', StatusTone.ok),
-        _ => (l10n.engineProvidersSignInOrKey, StatusTone.idle),
+        AccountPhase.signingIn => (l10n.engineProvidersSigningIn, StatusTone.busy, l10n.hubSettingsSigningIn),
+        _ when settings.hasApiKey => (
+          'API Key · ${maskApiKey(settings.apiKey)}',
+          StatusTone.ok,
+          l10n.engineProviderReady,
+        ),
+        _ => (l10n.engineProvidersSignInOrKey, StatusTone.idle, l10n.commonNotSet),
       };
       row = ListPageRow(
-        leading: const Monogram('DeepSeek'),
+        leading: const Monogram('DeepSeek', size: 30),
+        leadingWidth: 30,
         title: 'DeepSeek',
         subtitle: subtitle,
-        trailing: ProviderDot(tone),
+        trailing: ProviderDot(tone, label: badge),
         chevron: true,
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccountPage())),
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 16),
       child: ListPageCard(
         title: l10n.engineProvidersOfficial,
         children: [row, if (openAi case final status?) _SubscriptionRow(status: status, ready: openAiReady)],
@@ -222,7 +232,7 @@ class _SubscriptionAccounts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 24),
+    padding: const EdgeInsets.only(bottom: 16),
     child: ListPageCard(
       title: context.l10n.engineProvidersSubscription,
       children: [for (final status in statuses) _SubscriptionRow(status: status)],
@@ -244,18 +254,30 @@ class _SubscriptionRow extends ConsumerWidget {
     final official = subscription == Subscription.chatgptOfficial;
     final title = official ? 'OpenAI' : label;
     final subtitle = official ? l10n.engineProvidersChatGptOfficial : null;
-    final leading = Monogram(title, letter: subscriptionLetter(subscription));
+    final leading = Monogram(title, size: 30, letter: subscriptionLetter(subscription));
     final signOutPending = official && status.signOutPending;
     if (status.signedIn || signOutPending) {
       final account = status.account?.trim();
       return ListPageRow(
         leading: leading,
+        leadingWidth: 30,
         title: title,
         subtitle: signOutPending
             ? l10n.engineSubscriptionSignOutFailed(l10n.commonRetry)
             : subtitle ??
                   (account == null || account.isEmpty ? l10n.commonSignedIn : l10n.engineProvidersSignedInAccount(account)),
-        trailing: ProviderDot(signOutPending ? StatusTone.warn : ready ? StatusTone.ok : StatusTone.idle),
+        trailing: ProviderDot(
+          signOutPending
+              ? StatusTone.warn
+              : ready
+              ? StatusTone.ok
+              : StatusTone.idle,
+          label: signOutPending
+              ? l10n.commonRetry
+              : ready
+              ? l10n.engineProviderReady
+              : l10n.commonNotSet,
+        ),
         chevron: true,
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => SubscriptionPage(subscription: subscription)),
@@ -292,6 +314,7 @@ class _SubscriptionRow extends ConsumerWidget {
 
     return ListPageRow(
       leading: leading,
+      leadingWidth: 30,
       title: title,
       subtitle: subtitle,
       trailing: LoginCapsule(onPressed: signIn, semanticLabel: l10n.engineSubscriptionSignIn(subtitle ?? label)),
@@ -401,7 +424,8 @@ class _ProviderRow extends StatelessWidget {
     return Semantics(
       label: '${provider.name}，${view.label}',
       child: ListPageRow(
-        leading: Monogram(provider.name),
+        leading: Monogram(provider.name, size: 30),
+        leadingWidth: 30,
         title: provider.name,
         subtitle: health != ProviderHealth.ready
             ? view.label
@@ -414,7 +438,7 @@ class _ProviderRow extends StatelessWidget {
           ProviderHealth.misconfigured => colors.danger,
           _ => null,
         },
-        trailing: ProviderDot(view.tone),
+        trailing: ProviderDot(view.tone, label: view.label),
         chevron: onTap != null,
         onTap: onTap,
       ),

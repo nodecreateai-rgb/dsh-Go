@@ -96,27 +96,33 @@ class PhoneNote extends StatelessWidget {
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: bg,
-            shape: const RoundedSuperellipseBorder(borderRadius: AppShape.radiusMd),
+            shape: RoundedSuperellipseBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(12)),
+              side: BorderSide(color: fg.withValues(alpha: 0.16), width: 0.5),
+            ),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            padding: const EdgeInsets.fromLTRB(11.5, 9.5, 11.5, 9.5),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: Icon(icon ?? glyph, size: 20, color: fg),
+                  padding: const EdgeInsets.only(top: 1.5),
+                  child: Icon(icon ?? glyph, size: 15, color: fg),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (title case final title?) ...[
-                        Text(title, style: theme.textTheme.titleSmall?.copyWith(color: fg)),
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600, color: fg),
+                        ),
                         const SizedBox(height: 2),
                       ],
-                      Text(text, style: theme.textTheme.bodySmall?.copyWith(color: fg, height: 1.5)),
+                      Text(text, style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, color: fg, height: 1.46)),
                       if (action case final action?) ...[const SizedBox(height: 6), action],
                     ],
                   ),
@@ -143,7 +149,31 @@ class DoneMark extends StatelessWidget {
     final l10n = context.l10n;
     final colors = DshColors.of(context);
     final theme = Theme.of(context);
-    return Text(label ?? l10n.phoneEnabled, style: theme.textTheme.labelMedium?.copyWith(color: colors.success));
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: colors.success.withValues(alpha: 0.11),
+        shape: StadiumBorder(side: BorderSide(color: colors.success.withValues(alpha: 0.22), width: 0.5)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.done, size: 11, color: colors.success),
+            const SizedBox(width: 3),
+            Text(
+              label ?? l10n.phoneEnabled,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: colors.success,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -155,17 +185,22 @@ class FixButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => FilledButton.tonal(
-    onPressed: onPressed,
-    style: FilledButton.styleFrom(
-      visualDensity: VisualDensity.compact,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      minimumSize: const Size(64, 32),
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      shape: const StadiumBorder(),
-    ),
-    child: Text(label),
-  );
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FilledButton.tonal(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(48, 28),
+        padding: const EdgeInsets.symmetric(horizontal: 10.5),
+        side: BorderSide(color: scheme.primary.withValues(alpha: 0.18), width: 0.5),
+        shape: Squircle.border(8.5),
+        textStyle: Theme.of(context).textTheme.labelMedium?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
+      ),
+      child: Text(label),
+    );
+  }
 }
 
 /// One step of a setup checklist: a check (done) or the step number
@@ -226,19 +261,24 @@ class _StepMark extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     if (done) {
-      return Icon(AppIcons.success, size: 22, color: colors.success);
+      return Icon(AppIcons.success, size: 20, color: colors.success);
     }
     return DecoratedBox(
       decoration: ShapeDecoration(
-        shape: CircleBorder(side: BorderSide(color: theme.colorScheme.outline, width: 1.5)),
+        shape: CircleBorder(side: BorderSide(color: theme.colorScheme.outline, width: 1.4)),
       ),
       child: SizedBox.square(
-        dimension: 22,
+        dimension: 20,
         child: Center(
           child: Text(
             '$step',
             style: AppType.tabular(
-              theme.textTheme.labelMedium!.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1),
+              theme.textTheme.labelSmall!.copyWith(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurfaceVariant,
+                height: 1,
+              ),
             ),
           ),
         ),
@@ -373,10 +413,14 @@ class PageFootnote extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
       child: Text(
         text,
-        style: theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary, height: 1.5),
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontSize: 11.5,
+          color: DshColors.of(context).textTertiary,
+          height: 1.48,
+        ),
       ),
     );
   }

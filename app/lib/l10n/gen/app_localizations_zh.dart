@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3936,13 +3935,13 @@ class L10nZh extends L10n {
   String get chatRegenerateFailed => '重新回答失败';
 
   @override
-  String get chatRegeneratedInNewChat => '已在新对话中重新回答';
+  String get chatRegeneratedInNewChat => '正在重新回答';
 
   @override
-  String get chatOpenedInNewChatReattach => '已开新对话，附件需重新添加';
+  String get chatOpenedInNewChatReattach => '发送后保留为新版本，附件需重新添加';
 
   @override
-  String get chatOpenedInNewChat => '已在新对话中打开';
+  String get chatOpenedInNewChat => '正在编辑，发送后保留为新版本';
 
   @override
   String chatForkQueuedLeft(String message, int left) {
@@ -4653,19 +4652,25 @@ class L10nZh extends L10n {
   String get chatRegenerate => '重新回答';
 
   @override
+  String get chatPreviousReplyVersion => '上一版回答';
+
+  @override
+  String get chatNextReplyVersion => '下一版回答';
+
+  @override
   String get chatBranchFromHere => '从这里分叉';
 
   @override
   String get chatEditAndResend => '编辑后重发';
 
   @override
-  String get chatRegenerateHint => '在新对话中重新生成，原对话不变';
+  String get chatRegenerateHint => '保留原回答，在同一对话里切换版本';
 
   @override
   String get chatBranchHint => '在新对话中继续，原对话不变';
 
   @override
-  String get chatEditResendHint => '在新对话中改写，原对话不变（附件需重选）';
+  String get chatEditResendHint => '在输入框修改，重发后可切换版本；附件需重新添加';
 
   @override
   String get chatSaveToPhotos => '保存到相册';
@@ -4930,6 +4935,12 @@ class L10nZh extends L10n {
   String chatArtifactSemantics(String name, String description) {
     return '$name，$description';
   }
+
+  @override
+  String get chatPasteImage => '粘贴图片';
+
+  @override
+  String get chatClipboardNoImage => '剪贴板里没有图片';
 
   @override
   String get commonCancel => '取消';
@@ -11356,6 +11367,12 @@ class L10nZh extends L10n {
   String get hubHardwareEnterSendsHint => '开启后，Shift+Enter 换行。屏幕键盘仍换行；Ctrl/⌘+Enter 始终可发送。';
 
   @override
+  String get hubTranslateReasoning => '展开思考时默认翻译';
+
+  @override
+  String get hubTranslateReasoningHint => '展开外文思考过程时自动译为当前界面语言，随时可切回原文。';
+
+  @override
   String get hubQuickPanel => '左滑快捷入口';
 
   @override
@@ -11498,7 +11515,7 @@ class L10nZh extends L10n {
 
   @override
   String get iosPhoneLinkIntro =>
-      '通过本机开发者服务读屏、点按与输入，无需一直连电脑。请先开启开发者模式，并接通 LocalDevVPN。\n\n每个任务首次授权一次，单次最长 30 分钟，可随时暂停。';
+      '通过本机开发者服务读屏、点按与输入，无需一直连电脑。请先开启开发者模式，并接通本机开发者通道或 LocalDevVPN。\n\n开启后可持续操控，无 30 分钟时长限制，也无需每次任务重复弹窗；可随时暂停或关闭连接。';
 
   @override
   String get iosPhoneLinkUnavailable => '需要 iOS 17 或更高版本。';
@@ -11559,6 +11576,9 @@ class L10nZh extends L10n {
 
   @override
   String get iosPhoneLinkErrorServices => '当前开发者服务不支持此 CoreDevice 连接（已有镜像时重下未必有效）。\n\n请改用 XCTest 增强或手动操作。';
+
+  @override
+  String get iosPhoneLinkErrorDdiAlreadyPresent => '开发者镜像已挂载，但当前连接未看到全部服务；请确认开发者模式已开启并重试「检查」，若仍失败可重启手机后重试。';
 
   @override
   String get iosPhoneLinkDdi => '开发者镜像';
@@ -11624,7 +11644,7 @@ class L10nZh extends L10n {
   String get iosPhoneLinkErrorPairingInvalid => '这个文件不是可用的远程配对凭据。';
 
   @override
-  String get iosPhoneLinkErrorStorage => '保存失败：「记住在这台手机上」需设手机锁屏密码。';
+  String get iosPhoneLinkErrorStorage => '保存配对凭据失败；可先改选「只用这一次」，或检查应用签名与钥匙串权限。';
 
   @override
   String get iosPhoneLinkErrorPairingRequired => '先导入配对凭据。';
@@ -11738,6 +11758,83 @@ class L10nZh extends L10n {
 
   @override
   String get iosPetPipReopen => '重新准备画中画';
+
+  @override
+  String get iosPhoneLinkAutoFound => '已自动发现配对凭据';
+
+  @override
+  String get iosPhoneLinkAutoFoundHint => '在 App 文稿或「用 DSH Go 打开」的文件中找到了有效配对文件，可一键导入。';
+
+  @override
+  String get iosPhoneLinkAutoImport => '一键导入';
+
+  @override
+  String get iosPhoneLinkTunnelTitle => '本机开发者通道';
+
+  @override
+  String get iosPhoneLinkTunnelReady => '通道已就绪（10.7.0.1 可达），可直接检查连接';
+
+  @override
+  String get iosPhoneLinkTunnelBuiltinReady => '内置通道运行中（不影响其他网络）';
+
+  @override
+  String get iosPhoneLinkTunnelBuiltinStopped => '支持内置本机通道，无需安装第三方 VPN App';
+
+  @override
+  String get iosPhoneLinkTunnelStart => '开启内置通道';
+
+  @override
+  String get iosPhoneLinkTunnelStop => '停止通道';
+
+  @override
+  String get iosPhoneLinkTunnelConflictTitle => '检测到其他 VPN 正在运行';
+
+  @override
+  String get iosPhoneLinkTunnelConflictHint => '不会自动挤掉你的 VPN。推荐复制分流规则放行 10.7.0.1 实现永久共存，也可按需临时切换（用完自动释放）。';
+
+  @override
+  String get iosPhoneLinkTunnelCopyRule => '复制分流规则';
+
+  @override
+  String get iosPhoneLinkTunnelRuleCopied =>
+      '已复制分流规则（IP-CIDR,10.7.0.1/32,DIRECT），添加到 Shadowrocket / Clash / Surge / Quantumult X 即可共存';
+
+  @override
+  String get iosPhoneLinkTunnelTempSwitch => '临时切换';
+
+  @override
+  String get iosPhoneLinkTunnelExternalHint => '当前签名未包含内置通道权限；可打开 LocalDevVPN，或在你的 VPN 中添加 10.7.0.1/32 规则共存。';
+
+  @override
+  String get iosPhoneLinkTunnelOpenExternal => '打开 LocalDevVPN';
+
+  @override
+  String get iosPhoneLinkErrorVpnConflict => '检测到其他 VPN 正在运行；请添加分流规则共存，或点「临时切换」确认接管。';
+
+  @override
+  String get iosPhoneLinkErrorTunnelAppMissing => '未检测到 LocalDevVPN；可先在你的 VPN 里添加 10.7.0.1/32 分流规则，或安装 LocalDevVPN。';
+
+  @override
+  String get iosPhoneLinkDevModeTitle => '开发者模式与 VPN 兼容';
+
+  @override
+  String get iosPhoneLinkDevModeHint => '路径：系统设置 → 隐私与安全性 → 开发者模式。若找不到该选项，展开下方说明。';
+
+  @override
+  String get iosPhoneLinkDevModeOpen => '去系统设置';
+
+  @override
+  String get iosPhoneLinkDevModeMissingTitle => '找不到「开发者模式」选项？';
+
+  @override
+  String get iosPhoneLinkDevModeMissingBody =>
+      'iOS 在全新设备上会默认隐藏「开发者模式」入口（苹果不允许第三方 App 静默开启）。\n\n显示方法：\n1. 用数据线连电脑并信任此电脑，或安装任意开发者签名的调试 App（含本机自签 IPA）；\n2. 回到「系统设置 → 隐私与安全性」，划到最底部即可看到「开发者模式」；\n3. 打开开关并按提示重启一次即可永久生效。';
+
+  @override
+  String get iosPhoneLinkConfirmEachTask => '每次任务前确认';
+
+  @override
+  String get iosPhoneLinkConfirmEachTaskHint => '默认关闭：开启手机操控与本机连接后可直接持续操控，无 30 分钟限制；打开后每个新任务开始前会弹窗确认。';
 
   @override
   String get launchScreenTitle => '启动画面';
@@ -15022,7 +15119,7 @@ class L10nZh extends L10n {
   String get phoneIosServiceHint => '授权后按需启动；任务结束自动停服，系统的「Automation Running」提示随之消失。';
 
   @override
-  String get phoneIosSetupHint => '保持 LocalDevVPN 已连接，首次使用时允许 30 分钟操控。';
+  String get phoneIosSetupHint => '保持开发者通道已连接，开启后即可持续操控，随时可暂停或停止。';
 
   @override
   String get phoneIosReturnHint => '任务完成后回到当前对话，并停止手机操控服务。';
@@ -15641,7 +15738,7 @@ class L10nZh extends L10n {
   String get phoneUnlockOwnApp => 'DSH Go 自身';
 
   @override
-  String get phoneUnlockOwnAppHint => '在 DSH Go 里点按和输入';
+  String get phoneUnlockOwnAppHint => '读取和打开 DSH Go 的界面';
 
   @override
   String get phoneUnlockBusy => '任务进行中，结束后才能开启';
@@ -15674,7 +15771,7 @@ class L10nZh extends L10n {
   String get phoneUnlockConfirmSecretsTitle => '允许 AI 填写密码和验证码？';
 
   @override
-  String get phoneUnlockConfirmOwnAppTitle => '允许 AI 操作 DSH Go 自身？';
+  String get phoneUnlockConfirmOwnAppTitle => '允许 AI 读取 DSH Go 自身？';
 
   @override
   String get phoneUnlockCanTitle => '开启后，AI 可以';
@@ -15716,13 +15813,13 @@ class L10nZh extends L10n {
   String get phoneUnlockSecretsRisk2 => '可能完成你并不想要的付款或转账';
 
   @override
-  String get phoneUnlockOwnAppCan1 => '在 DSH Go 里点按和输入，包括修改设置';
+  String get phoneUnlockOwnAppCan1 => '打开 DSH Go 的页面；点按和输入仍然不允许';
 
   @override
   String get phoneUnlockOwnAppCan2 => '读取 DSH Go 界面上的对话和设置';
 
   @override
-  String get phoneUnlockOwnAppRisk1 => '恶意指令可能诱导 AI 批准它自己发起的操作，或关掉确认';
+  String get phoneUnlockOwnAppRisk1 => '这些界面里的文字可能夹带误导 AI 的指令';
 
   @override
   String get phoneUnlockOwnAppRisk2 => '这些界面上的内容会发给模型';
@@ -20719,6 +20816,14 @@ class L10nZh extends L10n {
   String get shellDeleteFolder => '删除文件夹';
 
   @override
+  String shellDeleteFolderConfirmTitle(String name) {
+    return '删除「$name」？';
+  }
+
+  @override
+  String get shellDeleteFolderConfirmBody => '文件夹将被移除，里面的对话会保留在未分类列表中。';
+
+  @override
   String get shellDragToReorder => '拖动排序';
 
   @override
@@ -22184,7 +22289,7 @@ class L10nZh extends L10n {
   String get stateChatEarlierHistoryFailed => '读取更早的记录失败';
 
   @override
-  String get stateChatNoEarlierHistory => '这条消息前没有可保留的记录，直接新建对话即可';
+  String get stateChatNoEarlierHistory => '缺少这条消息之前的记录，无法继续此操作';
 
   @override
   String get stateCommandNewDescription => '开始一个新对话';

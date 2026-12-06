@@ -15,6 +15,8 @@ import '../theme/semantic_colors.dart';
 /// -todo、-goal、-ask-user、-subagent、-subagent-control、-workflow、-skill、
 /// -present、-ralph。MCP 工具形如 `mcp__server__tool`。
 abstract final class ToolGlyphs {
+  static String? _phoneTool(String name) => name.startsWith('mcp__phone__') ? name.substring(12) : null;
+
   static ToolTone toneFor(String name) => switch (name) {
     'bash' || 'pwsh' || 'job_output' || 'job_list' || 'job_kill' => ToolTone.terminal,
     'read' || 'read_image' || 'present' => ToolTone.read,
@@ -29,29 +31,49 @@ abstract final class ToolGlyphs {
     'ralph' ||
     'skill' => ToolTone.agent,
     'todo_write' || 'create_goal' || 'get_goal' || 'update_goal' || 'ask_user_question' => ToolTone.plan,
+    _ when _phoneTool(name) != null => ToolTone.agent,
     _ => ToolTone.neutral,
   };
 
-  static IconData iconFor(String name) => switch (name) {
-    'bash' || 'pwsh' => AppIcons.terminal,
-    'job_output' || 'job_list' || 'job_kill' => AppIcons.jobs,
-    'read' => AppIcons.document,
-    'read_image' => AppIcons.image,
-    'present' => AppIcons.artifacts,
-    'write' || 'edit' || 'str_replace_editor' => AppIcons.edit,
-    'grep' => AppIcons.search,
-    'glob' => AppIcons.folderOpen,
-    'web_fetch' => AppIcons.web,
-    'web_search' => AppIcons.webSearch,
-    'subagent' || 'send_message' || 'interrupt_agent' => AppIcons.subagents,
-    'workflow' || 'ralph' => AppIcons.workflow,
-    'skill' => AppIcons.skill,
-    'todo_write' => AppIcons.todo,
-    'create_goal' || 'get_goal' || 'update_goal' => AppIcons.goal,
-    'ask_user_question' => AppIcons.question,
-    _ when name.startsWith('mcp__') => AppIcons.plugin,
-    _ => AppIcons.tool,
-  };
+  static IconData iconFor(String name) {
+    final phone = _phoneTool(name);
+    if (phone != null) {
+      return switch (phone) {
+        'apps' => AppIcons.allFeatures,
+        'open' => AppIcons.openExternal,
+        'screen' => AppIcons.readScreen,
+        'tap' || 'tap_xy' || 'long_press' => AppIcons.phoneControl,
+        'scroll' || 'swipe' => AppIcons.manageFolders,
+        'type' => AppIcons.enterPath,
+        'key' || 'home' || 'back' => AppIcons.thisPhone,
+        'collect' => AppIcons.pluginInventory,
+        'handoff' => AppIcons.askFirst,
+        'clipboard' => AppIcons.paste,
+        'wait' => AppIcons.waiting,
+        _ => AppIcons.thisPhone,
+      };
+    }
+    return switch (name) {
+      'bash' || 'pwsh' => AppIcons.terminal,
+      'job_output' || 'job_list' || 'job_kill' => AppIcons.jobs,
+      'read' => AppIcons.document,
+      'read_image' => AppIcons.image,
+      'present' => AppIcons.artifacts,
+      'write' || 'edit' || 'str_replace_editor' => AppIcons.edit,
+      'grep' => AppIcons.search,
+      'glob' => AppIcons.folderOpen,
+      'web_fetch' => AppIcons.web,
+      'web_search' => AppIcons.webSearch,
+      'subagent' || 'send_message' || 'interrupt_agent' => AppIcons.subagents,
+      'workflow' || 'ralph' => AppIcons.workflow,
+      'skill' => AppIcons.skill,
+      'todo_write' => AppIcons.todo,
+      'create_goal' || 'get_goal' || 'update_goal' => AppIcons.goal,
+      'ask_user_question' => AppIcons.question,
+      _ when name.startsWith('mcp__') => AppIcons.plugin,
+      _ => AppIcons.tool,
+    };
+  }
 
   /// 工具行标题的默认动词。业务层有更具体的摘要时可以覆盖。
   static String labelFor(String name) => switch (name) {
@@ -90,7 +112,7 @@ abstract final class ToolGlyphs {
 /// 方块而不是圆:圆形头像是"人"的语言,工具是"操作"。
 /// 尺寸默认 22,对齐 DSH 官方 24px 单行工具行;卡片头可以用 32。
 class ToolGlyph extends StatelessWidget {
-  const ToolGlyph({super.key, required this.name, this.size = 22});
+  const ToolGlyph({super.key, required this.name, this.size = 20});
 
   /// DSH 工具名(如 `bash`、`str_replace_editor`、`mcp__github__search`)。
   final String name;
@@ -104,9 +126,12 @@ class ToolGlyph extends StatelessWidget {
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: background,
-          shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(size * 0.32))),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.all(Radius.circular(size * 0.30)),
+            side: BorderSide(color: foreground.withValues(alpha: 0.14), width: 0.5),
+          ),
         ),
-        child: Icon(ToolGlyphs.iconFor(name), size: size * 0.6, color: foreground),
+        child: Icon(ToolGlyphs.iconFor(name), size: size * 0.56, color: foreground),
       ),
     );
   }

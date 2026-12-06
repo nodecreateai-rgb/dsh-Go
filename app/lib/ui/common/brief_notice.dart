@@ -23,19 +23,62 @@ Duration briefNoticeDuration(String text) {
   return Duration(milliseconds: ms);
 }
 
-/// A brief confirmation: tap anywhere on it to dismiss immediately.
+/// A petite floating micro-pill confirmation: centered Dynamic-Island style,
+/// tap anywhere on it to dismiss immediately.
 SnackBar briefNoticeBar(String text, {EdgeInsetsGeometry? margin}) => SnackBar(
-  content: Builder(
-    builder: (context) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => ScaffoldMessenger.of(context).removeCurrentSnackBar(reason: SnackBarClosedReason.dismiss),
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), child: Text(text)),
-    ),
-  ),
-  // Put the padding inside the tap target, including the empty space beside text.
+  backgroundColor: Colors.transparent,
+  elevation: 0,
   padding: EdgeInsets.zero,
   duration: briefNoticeDuration(text),
-  margin: margin,
+  margin: margin ?? const EdgeInsets.fromLTRB(20, 0, 20, 18),
+  content: Builder(
+    builder: (context) {
+      final theme = Theme.of(context);
+      final dark = theme.brightness == Brightness.dark;
+      final bg = dark ? const Color(0xFFF2F4F8) : const Color(0xFF151822);
+      final fg = dark ? const Color(0xFF111318) : const Color(0xFFFFFFFF);
+      return Center(
+        heightFactor: 1,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => ScaffoldMessenger.of(context).removeCurrentSnackBar(reason: SnackBarClosedReason.dismiss),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: bg,
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: dark ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12),
+                  width: 0.5,
+                ),
+              ),
+              shadows: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.28 : 0.16),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  height: 1.3,
+                  color: fg,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  ),
 );
 
 extension BriefNotice on ScaffoldMessengerState {

@@ -109,7 +109,7 @@ void main() {
     expect(_seam(tester), moreOrLessEquals(0, epsilon: 0.5));
   });
 
-  testWidgets('folded: todo, goal and strip take one row, the strip shows the count, a tap spreads them', (
+  testWidgets('folded: todo and goal fold above the docked strip, a tap spreads them', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -129,19 +129,20 @@ void main() {
     final goal = tester.getRect(find.byType(GoalBar));
     final strip = tester.getRect(find.byType(ActivityStrip));
     final composer = tester.getRect(find.byType(Composer));
-    expect(strip.top - goal.top, moreOrLessEquals(DockStackMetrics.peek, epsilon: 0.01));
     expect(goal.top - todo.top, moreOrLessEquals(DockStackMetrics.peek, epsilon: 0.01));
+    expect(goal.bottom, lessThan(strip.top));
+    expect(strip.top, moreOrLessEquals(composer.top, epsilon: 0.01));
     expect(strip.left, composer.left);
     expect(strip.right, composer.right);
-    // The todo bar is behind: the strip says the count instead.
-    expect(find.textContaining('进度 '), findsOneWidget);
+    // The todo bar is folded behind goal: the docked strip shows its compact count.
+    expect(find.byType(TodoProgress), findsOneWidget);
     expect(_seam(tester), moreOrLessEquals(0, epsilon: 0.5));
 
-    await tester.tap(find.byType(ActivityStrip));
+    await tester.tap(find.byType(GoalBar));
     await _framesWithoutSeam(tester);
     expect(tester.getRect(find.byType(TodoBar)).bottom, lessThan(tester.getRect(find.byType(GoalBar)).top));
     expect(tester.getRect(find.byType(GoalBar)).bottom, lessThan(tester.getRect(find.byType(ActivityStrip)).top));
-    expect(find.textContaining('进度 '), findsNothing);
+    expect(find.byType(TodoProgress), findsNothing);
   });
 
   testWidgets('bars rising and sinking: the list follows every frame', (tester) async {

@@ -5,14 +5,13 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import 'pressable.dart';
 
-/// 磁贴网格:默认两列,列宽相等,同一行的磁贴等高(按较高的那块),
-/// 行距与列距相同([spacing])。最后一行不满时空位留白,列宽不变。
+/// 磁贴网格:默认两列,紧凑 8dp 间距,同行等高。
 class TileGrid extends StatelessWidget {
   const TileGrid({
     super.key,
     required this.children,
     this.columns = 2,
-    this.spacing = 12,
+    this.spacing = 8,
     this.padding = const EdgeInsets.symmetric(horizontal: 16),
   }) : assert(columns > 0);
 
@@ -45,22 +44,7 @@ class TileGrid extends StatelessWidget {
   }
 }
 
-/// 功能卡片:
-///
-/// ```
-/// ╭──────────────────────╮
-/// │ (◎)           [网页版] │  36 图形 · 右上角标或小圆钮,与图形同一中线
-/// │                      │
-/// │ 自动化任务             │  标题 15 / 600
-/// │ 定时提醒和周期任务       │  一行说明(大字号时最多两行)
-/// ╰──────────────────────╯
-/// ```
-///
-/// 图形:[art](功能磁贴 `FeatureTile`,36)或圆底图标 [icon]。圆底默认跟随
-/// 强调色;[tint] 改用 8 个 identity 色相之一。
-///
-/// 四周内边距相等(14);按下缩到 0.97。[enabled] 为 false 时整块淡到 45%,
-/// 不响应点击。
+/// 精巧紧凑的横向功能微磁贴 (54dp 高 · 宝石渐变图标方块 + 紧致单行标题与副文)。
 class FeatureCard extends StatelessWidget {
   const FeatureCard({
     super.key,
@@ -77,115 +61,151 @@ class FeatureCard extends StatelessWidget {
 
   final IconData? icon;
 
-  /// A [glyph]-sized graphic in place of the circle and [icon].
+  /// A [glyph]-sized graphic in place of the squircle and [icon].
   final Widget? art;
   final String title;
   final String? subtitle;
 
-  /// One of the 8 identity hues (`DshColors.identity`) for the circle; null
-  /// follows the accent.
+  /// One of the 8 identity hues (`DshColors.identity`); null follows the accent.
   final int? tint;
 
-  /// Small label in the top-right corner (「网页版」).
+  /// Small label (「网页版」 / unread count).
   final String? badge;
 
-  /// A 36 × 36 widget in the top-right corner instead of [badge] (a second
-  /// way in, e.g. an icon button).
+  /// A compact corner button (e.g. open-in-web shortcut).
   final Widget? corner;
   final VoidCallback? onTap;
   final bool enabled;
 
-  static const padding = 14.0;
-  static const glyph = 36.0;
-  static const cornerIcon = 18.0;
+  static const padding = 10.0;
+  static const glyph = 32.0;
+  static const cornerIcon = 15.0;
+
+  static const _jewelGradients = <(Color, Color)>[
+    (Color(0xFF3B82F6), Color(0xFF2563EB)), // Cobalt
+    (Color(0xFF10B981), Color(0xFF059669)), // Emerald
+    (Color(0xFF8B5CF6), Color(0xFF7C3AED)), // Violet
+    (Color(0xFFF97316), Color(0xFFEA580C)), // Amber Orange
+    (Color(0xFFEC4899), Color(0xFFDB2777)), // Rose
+    (Color(0xFF06B6D4), Color(0xFF0891B2)), // Cyan
+    (Color(0xFF6366F1), Color(0xFF4F46E5)), // Indigo
+    (Color(0xFF64748B), Color(0xFF475569)), // Slate
+  ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final colors = DshColors.of(context);
     final scheme = theme.colorScheme;
-    final (Color fill, Color ink) = switch (tint) {
-      final tint? => (
-        colors.identity[tint % colors.identity.length],
-        colors.onIdentity[tint % colors.onIdentity.length],
-      ),
-      null => (scheme.primaryContainer, scheme.primary),
-    };
+    final grad = _jewelGradients[(tint ?? 0) % _jewelGradients.length];
 
-    final top = Row(
-      children: [
-        SizedBox.square(
-          dimension: FeatureCard.glyph,
-          child:
-              art ??
-              DecoratedBox(
-                decoration: ShapeDecoration(color: fill, shape: const CircleBorder()),
-                child: Icon(icon, size: 19, color: ink),
+    final leading = SizedBox.square(
+      dimension: FeatureCard.glyph,
+      child:
+          art ??
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [grad.$1, grad.$2],
               ),
-        ),
-        const Spacer(),
-        if (corner case final corner?)
-          Transform.translate(
-            offset: const Offset((FeatureCard.glyph - FeatureCard.cornerIcon) / 2, 0),
-            child: SizedBox.square(dimension: FeatureCard.glyph, child: corner),
-          )
-        else if (badge case final badge?)
-          _CornerBadge(badge),
-      ],
+              shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(9.5))),
+            ),
+            child: Icon(icon, size: 16, color: Colors.white),
+          ),
     );
 
     final body = Padding(
-      padding: const EdgeInsets.all(FeatureCard.padding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          top,
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
+          leading,
+          const SizedBox(width: 9),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  title,
-                  // Two lines on narrow phones / large text, never cut.
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(fontSize: 15, height: 1.35),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.15,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                    if (badge case final badge?) ...[
+                      const SizedBox(width: 5),
+                      _CornerBadge(badge),
+                    ],
+                  ],
                 ),
                 if (subtitle case final subtitle?) ...[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1.5),
                   Text(
                     subtitle,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary, height: 1.45),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 10.5,
+                      color: colors.textTertiary,
+                      height: 1.25,
+                    ),
                   ),
                 ],
               ],
             ),
           ),
+          if (corner case final corner?) ...[
+            const SizedBox(width: 2),
+            SizedBox.square(dimension: 26, child: corner),
+          ],
         ],
       ),
     );
 
+    const cardRadius = BorderRadius.all(Radius.circular(13));
     return Semantics(
       button: true,
       enabled: enabled,
       child: Pressable(
-        // Feedback only: the InkWell below owns the tap.
         enabled: enabled,
         child: AnimatedOpacity(
-          opacity: enabled ? 1 : 0.45,
+          opacity: enabled ? 1 : 0.44,
           duration: AppMotion.of(context, AppMotion.quick),
-          child: GlassSurface(
-            tier: GlassTier.card,
-            borderRadius: AppShape.radiusLg,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: dark ? const Color(0xFF151923) : const Color(0xFFFFFFFF),
+              shape: RoundedSuperellipseBorder(
+                borderRadius: cardRadius,
+                side: BorderSide(
+                  color: dark ? Colors.white.withValues(alpha: 0.08) : scheme.onSurface.withValues(alpha: 0.075),
+                  width: 0.5,
+                ),
+              ),
+              shadows: [
+                BoxShadow(
+                  color: scheme.shadow.withValues(alpha: dark ? 0.18 : 0.03),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
             child: Material(
               type: MaterialType.transparency,
               clipBehavior: Clip.antiAlias,
-              shape: const RoundedSuperellipseBorder(borderRadius: AppShape.radiusLg),
+              shape: const RoundedSuperellipseBorder(borderRadius: cardRadius),
               child: InkWell(
                 onTap: enabled && onTap != null
                     ? () {
@@ -193,7 +213,7 @@ class FeatureCard extends StatelessWidget {
                         onTap!();
                       }
                     : null,
-                child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 112), child: body),
+                child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 54), child: body),
               ),
             ),
           ),
@@ -214,17 +234,18 @@ class _CornerBadge extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: dark ? Colors.white.withValues(alpha: 0.08) : theme.colorScheme.onSurface.withValues(alpha: 0.06),
+        color: dark ? Colors.white.withValues(alpha: 0.09) : theme.colorScheme.onSurface.withValues(alpha: 0.065),
         shape: const StadiumBorder(),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
         child: Text(
           text,
           style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 9.5,
             color: theme.colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
-            height: 1.3,
+            height: 1.15,
           ),
         ),
       ),

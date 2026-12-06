@@ -16,7 +16,26 @@ final phoneLinkApiProvider = Provider<PhoneLinkApi?>(
 );
 
 /// A setup step the page can start.
-enum PhoneLinkStep { importPairing, migratePairing, clearPairing, enable, disable, xctestOn, xctestOff, check, mount }
+enum PhoneLinkStep {
+  importPairing,
+  autoImportPairing,
+  migratePairing,
+  clearPairing,
+  enable,
+  disable,
+  confirmEachTaskOn,
+  confirmEachTaskOff,
+  xctestOn,
+  xctestOff,
+  check,
+  mount,
+  tunnelStart,
+  tunnelStartReplace,
+  tunnelStop,
+  tunnelOpenExternal,
+  tunnelProbe,
+  openDeveloperMode,
+}
 
 class PhoneLinkView {
   const PhoneLinkView({this.status, this.failure, this.failedStep, this.checked = false});
@@ -73,14 +92,23 @@ class PhoneLinkController extends Notifier<PhoneLinkView> {
     try {
       result = await switch (step) {
         PhoneLinkStep.importPairing => api.importPairing(),
+        PhoneLinkStep.autoImportPairing => api.autoImportPairing(),
         PhoneLinkStep.migratePairing => api.migrateLegacyPairing(),
         PhoneLinkStep.clearPairing => api.clearPairing(),
         PhoneLinkStep.enable => api.setEnabled(true),
         PhoneLinkStep.disable => api.setEnabled(false),
+        PhoneLinkStep.confirmEachTaskOn => api.setConfirmEachTask(true),
+        PhoneLinkStep.confirmEachTaskOff => api.setConfirmEachTask(false),
         PhoneLinkStep.xctestOn => api.setXCTestEnabled(true),
         PhoneLinkStep.xctestOff => api.setXCTestEnabled(false),
         PhoneLinkStep.check => api.checkConnection(),
         PhoneLinkStep.mount => api.mountDDI(),
+        PhoneLinkStep.tunnelStart => api.tunnelAction('start'),
+        PhoneLinkStep.tunnelStartReplace => api.tunnelAction('start', allowReplaceExternal: true),
+        PhoneLinkStep.tunnelStop => api.tunnelAction('stop'),
+        PhoneLinkStep.tunnelOpenExternal => api.tunnelAction('openExternal'),
+        PhoneLinkStep.tunnelProbe => api.tunnelAction('probe'),
+        PhoneLinkStep.openDeveloperMode => api.openDeveloperModeSettings(),
       };
     } on PlatformException catch (error) {
       result = PhoneLinkResult(false, error.code, null);

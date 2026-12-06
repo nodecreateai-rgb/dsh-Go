@@ -234,6 +234,13 @@ pub(crate) async fn ensure(
     let (major, ecid) = if has_mounter {
         let (mut client, major, ecid) = mounter(tunnel).await?;
         if !client.copy_devices().await.map_err(|_| MOUNT)?.is_empty() {
+            // A DDI may already be mounted (e.g. concurrently or via Cryptex on iOS/iPadOS 26.6+).
+            // Refresh RSD services once before failing so a usable existing image is accepted (#2904).
+            if tunnel.refresh_services().await.is_ok()
+                && required.iter().all(|name| tunnel.handshake.services.contains_key(*name))
+            {
+                return Ok(false);
+            }
             return Err(ALREADY_PRESENT);
         }
         existing_mounter = Some(client);
@@ -242,6 +249,11 @@ pub(crate) async fn ensure(
     let variant = choose(major, tunnel.handshake.services.get(CRYPTEX_SERVICE).and_then(|s| s.features.as_deref()));
     if variant == Variant::Cryptex {
         if idevice::cryptexd::installed_ddi(&mut tunnel.adapter, &mut tunnel.handshake).await.map_err(|_| MOUNT)?.is_some() {
+            if tunnel.refresh_services().await.is_ok()
+                && required.iter().all(|name| tunnel.handshake.services.contains_key(*name))
+            {
+                return Ok(false);
+            }
             return Err(ALREADY_PRESENT);
         }
     } else if !has_mounter { return Err(UNSUPPORTED); }

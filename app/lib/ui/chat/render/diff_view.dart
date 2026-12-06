@@ -125,18 +125,23 @@ class DiffView extends StatelessWidget {
     final style = AppType.mono(size: 12, height: 1.5);
 
     Widget row(DiffLine line) {
-      final (bg, fg) = switch (line.kind) {
-        DiffLineKind.add => (dsh.diffAddBg, dsh.diffAddFg),
-        DiffLineKind.del => (dsh.diffDelBg, dsh.diffDelFg),
-        DiffLineKind.hunk => (dsh.codeWellHeader, dsh.diffHunkFg),
-        DiffLineKind.meta => (null, colors.onSurfaceVariant),
-        DiffLineKind.context => (null, dsh.codeWellFg),
+      final (bg, fg, accent) = switch (line.kind) {
+        DiffLineKind.add => (dsh.diffAddBg, dsh.diffAddFg, dsh.success),
+        DiffLineKind.del => (dsh.diffDelBg, dsh.diffDelFg, dsh.danger),
+        DiffLineKind.hunk => (dsh.codeWellHeader, dsh.diffHunkFg, null),
+        DiffLineKind.meta => (null, colors.onSurfaceVariant, null),
+        DiffLineKind.context => (null, dsh.codeWellFg, null),
       };
-      return Container(
-        color: bg,
-        // 12:与工具详情里的小标题("改动")左缘对齐。
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Text(line.text.isEmpty ? ' ' : line.text, style: style.copyWith(color: fg), softWrap: false),
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          border: accent == null ? null : Border(left: BorderSide(color: accent.withValues(alpha: 0.72), width: 2)),
+        ),
+        child: Padding(
+          // 12 total from the well edge (2px accent bar + 10px pad) so glyphs align with context lines.
+          padding: EdgeInsets.fromLTRB(accent == null ? 12 : 10, 0, 12, 0),
+          child: Text(line.text.isEmpty ? ' ' : line.text, style: style.copyWith(color: fg), softWrap: false),
+        ),
       );
     }
 

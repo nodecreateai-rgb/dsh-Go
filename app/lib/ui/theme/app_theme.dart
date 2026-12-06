@@ -139,12 +139,10 @@ ThemeData _build(
 
   final isDark = scheme.brightness == Brightness.dark;
   final hairline = scheme.outlineVariant;
-  // 开关的圆钮:平时是一颗浅色钮。主色本身就近白(石墨的深色)时,开态轨道
-  // 和浅色钮糊成一片,开态换成主色上的深墨钮,勾换回主色。
+  // 开关的圆钮:纯白圆润钮;极浅主色时换深墨钮保证对比。
   final lightKnob = isDark ? scheme.onSurface : Colors.white;
   final knobBlends = contrastRatio(lightKnob, scheme.primary) < 1.6;
   final onKnob = knobBlends ? scheme.onPrimary : lightKnob;
-  final checkOn = knobBlends ? scheme.primary : (isDark ? scheme.inversePrimary : scheme.primary);
   final baseTextTheme = AppType.withGlyphLocale(
     AppType.tracked(AppType.textTheme),
     glyphLocale,
@@ -185,7 +183,7 @@ ThemeData _build(
     highlightColor: scheme.primary.withValues(alpha: 0.04),
     hoverColor: scheme.onSurface.withValues(alpha: 0.04),
     focusColor: scheme.primary.withValues(alpha: 0.12),
-    iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
+    iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 17.5),
 
     // 顶栏透明:页面背景就是顶栏背景,需要分隔时由玻璃或细线承担。
     appBarTheme: AppBarThemeData(
@@ -195,7 +193,7 @@ ThemeData _build(
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: true,
-      titleTextStyle: textTheme.titleMedium?.copyWith(fontSize: 17),
+      titleTextStyle: textTheme.titleMedium?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
       systemOverlayStyle: dshSystemOverlay(scheme.brightness),
     ),
 
@@ -210,85 +208,80 @@ ThemeData _build(
           : themeStyle.cardShape(hairline, borderW),
     ),
 
-    // 输入框:长在页面上的玻璃片。描边用 outline(≥ 3:1,WCAG 1.4.11),
-    // 聚焦时换主色。
+    // 输入框:紧凑细腻的连续圆角框。
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: fieldFill,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9.5),
       border: OutlineInputBorder(
-        borderRadius: radiusMd,
-        borderSide: BorderSide(color: scheme.outline),
+        borderRadius: const BorderRadius.all(Radius.circular(10.5)),
+        borderSide: BorderSide(color: hairline, width: 0.75),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: radiusMd,
-        borderSide: BorderSide(color: scheme.outline),
+        borderRadius: const BorderRadius.all(Radius.circular(10.5)),
+        borderSide: BorderSide(color: hairline, width: 0.75),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: radiusMd,
-        borderSide: BorderSide(color: scheme.primary, width: 1.6),
+        borderRadius: const BorderRadius.all(Radius.circular(10.5)),
+        borderSide: BorderSide(color: scheme.primary, width: 1.4),
       ),
       disabledBorder: OutlineInputBorder(
-        borderRadius: radiusMd,
-        borderSide: BorderSide(color: hairline),
+        borderRadius: const BorderRadius.all(Radius.circular(10.5)),
+        borderSide: BorderSide(color: hairline.withValues(alpha: 0.6), width: 0.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: radiusMd,
-        borderSide: BorderSide(color: scheme.error),
+        borderRadius: const BorderRadius.all(Radius.circular(10.5)),
+        borderSide: BorderSide(color: scheme.error, width: 0.9),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: radiusMd,
-        borderSide: BorderSide(color: scheme.error, width: 1.6),
+        borderRadius: const BorderRadius.all(Radius.circular(10.5)),
+        borderSide: BorderSide(color: scheme.error, width: 1.4),
       ),
-      hintStyle: TextStyle(color: colors.textTertiary),
-      labelStyle: TextStyle(color: scheme.onSurfaceVariant),
-      floatingLabelStyle: TextStyle(color: scheme.primary),
-      helperStyle: TextStyle(color: colors.textTertiary),
+      hintStyle: TextStyle(fontSize: 13.2, color: colors.textTertiary),
+      labelStyle: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+      floatingLabelStyle: TextStyle(fontSize: 12.5, color: scheme.primary),
+      helperStyle: TextStyle(fontSize: 11.5, color: colors.textTertiary),
       prefixIconColor: scheme.onSurfaceVariant,
       suffixIconColor: scheme.onSurfaceVariant,
     ),
 
-    // 主按钮:主色实心 + 连续圆角(不是胶囊)。按下换更深一档,不只靠水波。
+    // 主按钮:精巧有质感的 36dp 连续圆角按钮。
     filledButtonTheme: FilledButtonThemeData(
-      style:
-          // No background here: a theme colour would override every
-          // FilledButton.tonal too (they would render as solid primary). The
-          // variants' own defaults give primary / secondaryContainer.
-          FilledButton.styleFrom(
-            minimumSize: const Size(64, 50),
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            elevation: 0,
-            shape: cardBorder,
-            textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
-          ),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(52, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+        elevation: 0,
+        shape: themePack == null ? Squircle.border(10) : cardBorder,
+        textStyle: textTheme.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
     ),
 
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        minimumSize: const Size(64, 50),
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        minimumSize: const Size(52, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
         elevation: 0,
         backgroundColor: fieldFill,
         foregroundColor: scheme.onSurface,
-        shape: AppShape.outlined(hairline, radius: rMd, width: themePack == null ? 1 : borderW),
-        textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
+        shape: AppShape.outlined(hairline, radius: 10, width: themePack == null ? 0.6 : borderW),
+        textStyle: textTheme.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     ),
 
-    // 次按钮:描边是 outline 的 40%,卡片上、弹层上都看得见,又比主按钮安静
-    // (发丝色在浅色弹层上和底色几乎一样)。禁用时描边减半。
+    // 次按钮:细腻 0.6px 描边 + 36dp 精巧高度。
     outlinedButtonTheme: OutlinedButtonThemeData(
       style:
           OutlinedButton.styleFrom(
-            minimumSize: const Size(64, 50),
-            padding: const EdgeInsets.symmetric(horizontal: 22),
+            minimumSize: const Size(52, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
             foregroundColor: scheme.onSurface,
-            shape: cardBorder,
-            textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
+            shape: themePack == null ? Squircle.border(10) : cardBorder,
+            textStyle: textTheme.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
           ).copyWith(
             side: WidgetStateProperty.resolveWith(
               (states) => BorderSide(
-                color: scheme.outline.withValues(alpha: states.contains(WidgetState.disabled) ? 0.2 : 0.4),
+                width: 0.7,
+                color: scheme.outline.withValues(alpha: states.contains(WidgetState.disabled) ? 0.18 : 0.34),
               ),
             ),
           ),
@@ -296,26 +289,27 @@ ThemeData _build(
 
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        minimumSize: const Size(48, 40),
+        minimumSize: const Size(40, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         foregroundColor: scheme.primary,
-        shape: Squircle.border(rSm),
-        textStyle: textTheme.labelLarge,
+        shape: Squircle.border(8.5),
+        textStyle: textTheme.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     ),
 
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(minimumSize: const Size(44, 44), foregroundColor: scheme.onSurfaceVariant),
+      style: IconButton.styleFrom(minimumSize: const Size(34, 34), foregroundColor: scheme.onSurfaceVariant),
     ),
 
     chipTheme: ChipThemeData(
       shape: Squircle.border(rSm),
-      side: BorderSide(color: hairline),
+      side: BorderSide(color: hairline, width: 0.5),
       backgroundColor: fieldFill,
       selectedColor: scheme.primaryContainer,
       checkmarkColor: scheme.onPrimaryContainer,
       labelStyle: textTheme.labelMedium?.copyWith(color: scheme.onSurface),
       secondaryLabelStyle: textTheme.labelMedium?.copyWith(color: scheme.onPrimaryContainer),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     ),
 
     segmentedButtonTheme: SegmentedButtonThemeData(
@@ -324,8 +318,8 @@ ThemeData _build(
         selectedBackgroundColor: scheme.primaryContainer,
         selectedForegroundColor: scheme.onPrimaryContainer,
         foregroundColor: scheme.onSurfaceVariant,
-        side: BorderSide(color: hairline),
-        minimumSize: const Size(0, 44),
+        side: BorderSide(color: hairline, width: 0.5),
+        minimumSize: const Size(0, 38),
         shape: Squircle.border(AppShape.sm),
       ),
     ),
@@ -334,10 +328,10 @@ ThemeData _build(
       elevation: const WidgetStatePropertyAll(0),
       backgroundColor: WidgetStatePropertyAll(fieldFill),
       surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-      shape: WidgetStatePropertyAll(AppShape.outlined(hairline, radius: AppShape.md)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
-      hintStyle: WidgetStatePropertyAll(textTheme.bodyLarge?.copyWith(color: colors.textTertiary)),
-      constraints: const BoxConstraints(minHeight: 48),
+      shape: WidgetStatePropertyAll(AppShape.outlined(hairline, radius: AppShape.md, width: 0.5)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+      hintStyle: WidgetStatePropertyAll(textTheme.bodyMedium?.copyWith(color: colors.textTertiary)),
+      constraints: const BoxConstraints(minHeight: 40),
     ),
 
     // 角标默认主色:默认的 error 红会让"当前"读起来像出错。
@@ -362,15 +356,30 @@ ThemeData _build(
     ),
 
     dialogTheme: DialogThemeData(
-      // Material's 560 cap: a confirm keeps its shape on a tablet.
-      constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
+      // Sleek, petite studio dialog with specular hairline and tight padding.
+      constraints: const BoxConstraints(minWidth: 272, maxWidth: 420),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
       elevation: 0,
-      backgroundColor: popupFill,
+      backgroundColor: isDark ? const Color(0xFF171B26) : const Color(0xFFFFFFFF),
       surfaceTintColor: Colors.transparent,
       barrierColor: surfaces.scrim,
-      shape: AppShape.outlined(hairline, radius: rXl, width: borderW),
-      titleTextStyle: textTheme.headlineSmall,
-      contentTextStyle: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+      shape: AppShape.outlined(
+        isDark ? Colors.white.withValues(alpha: 0.11) : scheme.onSurface.withValues(alpha: 0.085),
+        radius: 20,
+        width: 0.65,
+      ),
+      titleTextStyle: textTheme.headlineSmall?.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.25,
+        color: scheme.onSurface,
+      ),
+      contentTextStyle: textTheme.bodyMedium?.copyWith(
+        fontSize: 13.2,
+        height: 1.5,
+        color: scheme.onSurfaceVariant,
+      ),
     ),
 
     // 默认弹层是不透明的;要玻璃弹层用 common/app_sheet.dart 的
@@ -382,8 +391,8 @@ ThemeData _build(
       elevation: 0,
       modalElevation: 0,
       modalBarrierColor: surfaces.scrim,
-      dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: 0.35),
-      dragHandleSize: const Size(36, 4),
+      dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: 0.28),
+      dragHandleSize: const Size(32, 3.5),
       clipBehavior: Clip.antiAlias,
       shape: sheetBorder,
       showDragHandle: true,
@@ -392,11 +401,21 @@ ThemeData _build(
     snackBarTheme: SnackBarThemeData(
       elevation: 0,
       behavior: SnackBarBehavior.floating,
-      backgroundColor: scheme.inverseSurface,
-      contentTextStyle: textTheme.bodyMedium?.copyWith(color: scheme.onInverseSurface),
-      actionTextColor: scheme.inversePrimary,
-      insetPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      shape: cardBorder,
+      backgroundColor: isDark ? const Color(0xFFF2F4F8) : const Color(0xFF151822),
+      contentTextStyle: textTheme.bodySmall?.copyWith(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w500,
+        color: isDark ? const Color(0xFF111318) : const Color(0xFFFFFFFF),
+      ),
+      actionTextColor: isDark ? scheme.inversePrimary : const Color(0xFF60A5FA),
+      insetPadding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+      shape: RoundedSuperellipseBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(14)),
+        side: BorderSide(
+          color: isDark ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.10),
+          width: 0.5,
+        ),
+      ),
     ),
 
     dividerTheme: DividerThemeData(color: hairline, thickness: 0.5, space: 1),
@@ -438,8 +457,8 @@ ThemeData _build(
       subtitleTextStyle: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
       selectedColor: scheme.onPrimaryContainer,
       selectedTileColor: scheme.primaryContainer,
-      minVerticalPadding: 10,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      minVerticalPadding: 8,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       shape: cardBorder,
     ),
 
@@ -459,7 +478,7 @@ ThemeData _build(
       surfaceTintColor: Colors.transparent,
       scrimColor: surfaces.scrim,
       elevation: 0,
-      width: 320,
+      width: 304,
       shape: const SquircleBorder(
         borderRadius: BorderRadius.only(
           topRight: Radius.circular(AppShape.xl),
@@ -476,7 +495,7 @@ ThemeData _build(
       indicatorColor: scheme.primaryContainer,
       indicatorShape: const StadiumBorder(),
       elevation: 0,
-      height: 64,
+      height: 58,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => textTheme.labelSmall?.copyWith(
@@ -486,7 +505,7 @@ ThemeData _build(
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
-          size: 22,
+          size: 20,
           color: states.contains(WidgetState.selected) ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
         ),
       ),
@@ -501,28 +520,25 @@ ThemeData _build(
       unselectedLabelStyle: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w400),
     ),
 
-    // iOS 式开关:两态都是同一颗浅色圆钮;开 = 主色轨道,关 = 看得见的
-    // 中性轨道。禁用不另起配色,整颗淡下去,和"关"一眼分开。
+    // iOS 26 级精巧平滑开关:iOS 走 _SwitchAdaptation 去掉对勾,Material 端保证高对比。
     switchTheme: SwitchThemeData(
-      // 关态也给一颗透明图标:M3 只有带图标时才把关态圆钮画得和开态一样大。
-      // 勾用主色的深一档(深色主题的 primary 太浅,在浅色圆钮上看不清)。
-      thumbIcon: WidgetStateProperty.resolveWith(
-        (states) => Icon(
-          AppIcons.selected,
-          size: 14,
-          color: states.contains(WidgetState.selected)
-              ? checkOn.withValues(alpha: states.contains(WidgetState.disabled) ? 0.5 : 1)
-              : Colors.transparent,
-        ),
-      ),
+      thumbIcon: WidgetStateProperty.resolveWith((states) {
+        if (!states.contains(WidgetState.selected)) return null;
+        final iconColor = contrastRatio(scheme.primary, onKnob) > 3.1
+            ? scheme.primary
+            : (onKnob.computeLuminance() > 0.5 ? const Color(0xFF10131A) : Colors.white);
+        return Icon(AppIcons.selected, size: 12, color: iconColor);
+      }),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackOutlineWidth: const WidgetStatePropertyAll(0),
       trackColor: WidgetStateProperty.resolveWith((states) {
         final disabled = states.contains(WidgetState.disabled);
         if (states.contains(WidgetState.selected)) {
-          return scheme.primary.withValues(alpha: disabled ? 0.38 : 1);
+          return scheme.primary.withValues(alpha: disabled ? 0.36 : 1);
         }
-        // 关态轨道在卡片上约 1.5:1:看得出是个开关,不像禁用。
-        return scheme.onSurface.withValues(alpha: disabled ? 0.09 : 0.22);
+        return isDark
+            ? Colors.white.withValues(alpha: disabled ? 0.08 : 0.18)
+            : scheme.onSurface.withValues(alpha: disabled ? 0.08 : 0.18);
       }),
       thumbColor: WidgetStateProperty.resolveWith((states) {
         final knob = states.contains(WidgetState.selected) ? onKnob : lightKnob;
@@ -532,9 +548,31 @@ ThemeData _build(
     ),
 
     tooltipTheme: TooltipThemeData(
-      decoration: BoxDecoration(color: scheme.inverseSurface, borderRadius: AppShape.radiusSm),
-      textStyle: textTheme.bodySmall?.copyWith(color: scheme.onInverseSurface),
-      waitDuration: const Duration(milliseconds: 400),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      constraints: const BoxConstraints(minHeight: 24),
+      decoration: ShapeDecoration(
+        color: isDark ? const Color(0xFFF2F4F8) : const Color(0xFF151822),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(8)),
+          side: BorderSide(
+            color: isDark ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12),
+            width: 0.5,
+          ),
+        ),
+        shadows: [
+          BoxShadow(
+            color: scheme.shadow.withValues(alpha: isDark ? 0.32 : 0.16),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      textStyle: textTheme.labelSmall?.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        color: isDark ? const Color(0xFF111318) : const Color(0xFFFFFFFF),
+      ),
+      waitDuration: const Duration(milliseconds: 350),
     ),
 
     textSelectionTheme: TextSelectionThemeData(

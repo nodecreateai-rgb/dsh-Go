@@ -50,6 +50,7 @@ final class DshPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
       LaunchChannel(messenger: messenger),
       StartupChannel(messenger: messenger),
       LaunchClipChannel(messenger: messenger, textures: registrar.textures()),
+      MediaVideoChannel(messenger: messenger, textures: registrar.textures()),
       NativeFilesChannel(messenger: messenger),
       NativeMediaChannel(messenger: messenger),
       IslandsChannel(registrar: registrar),
@@ -674,10 +675,33 @@ private final class MediaChannel {
           return result(FlutterError(code: "invalid", message: "invalid local video", details: nil))
         }
         Self.saveVideo(file, name: name, result: result)
+      case "readClipboardImage":
+        result(Self.readClipboardImage())
       case "openSettings": openAppSettings(UIApplication.openSettingsURLString, result: result)
       default: result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private static let maxClipboardImageBytes = 20 * 1024 * 1024
+
+  private static func readClipboardImage() -> [String: Any]? {
+    let pasteboard = UIPasteboard.general
+    let typed: [(String, String)] = [
+      ("public.png", "image/png"),
+      ("public.jpeg", "image/jpeg"),
+      ("com.compuserve.gif", "image/gif"),
+      ("org.webmproject.webp", "image/webp"),
+    ]
+    for (uti, mime) in typed {
+      if let data = pasteboard.data(forPasteboardType: uti), !data.isEmpty, data.count <= maxClipboardImageBytes {
+        return ["bytes": FlutterStandardTypedData(bytes: data), "mimeType": mime]
+      }
+    }
+    if let image = pasteboard.image, let png = image.pngData(), !png.isEmpty, png.count <= maxClipboardImageBytes {
+      return ["bytes": FlutterStandardTypedData(bytes: png), "mimeType": "image/png"]
+    }
+    return nil
   }
 
   private static func videoFile(_ path: String, name: String) -> URL? {

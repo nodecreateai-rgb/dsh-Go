@@ -99,7 +99,17 @@ class _Execution {
   // The original implementation has no frame. Keeping a synthetic marker in
   // that case lets the same test reach its old runWithResult wait, not a
   // missing-method or parsing failure.
-  String get marker => RegExp(r'DSHAPP_DONE_[0-9a-f]{32}').firstMatch(command)?.group(0) ?? 'DSHAPP_DONE_BASELINE';
+  String get marker {
+    final direct = RegExp(r'DSHAPP_DONE_[0-9a-f]{32}').firstMatch(command)?.group(0);
+    if (direct != null) return direct;
+    final b64 = RegExp(r'printf %s ([A-Za-z0-9+/=]+)').firstMatch(command)?.group(1);
+    if (b64 != null) {
+      final decoded = utf8.decode(base64Decode(b64));
+      final fromDecoded = RegExp(r'DSHAPP_DONE_[0-9a-f]{32}').firstMatch(decoded)?.group(0);
+      if (fromDecoded != null) return fromDecoded;
+    }
+    return 'DSHAPP_DONE_BASELINE';
+  }
 
   String frame({bool stderr = false, int status = 0}) => '\n$marker ${stderr ? 'stderr' : 'stdout'} $status\n';
 
@@ -413,12 +423,21 @@ void main() {
             startTimeout: const Duration(seconds: 5),
           );
           final result = _Outcome(bootstrap.start());
-          // Let POSIX sh itself remove the outer login-shell quoting. Running
-          // the resulting script directly avoids reading this machine's profile.
-          final unquoted = await Process.run('/bin/sh', ['-c', 'set -- ${h.execution.command}; printf %s "\$3"']);
-          expect(unquoted.exitCode, 0);
+          // Extract the script body from the outer login-shell wrapper so we
+          // run it directly without reading this machine's login profile.
+          final String innerScript;
+          final b64Match = RegExp(r'^printf %s ([A-Za-z0-9+/=]+) \| base64 -d \| sh -l -s$').firstMatch(
+            h.execution.command,
+          );
+          if (b64Match != null) {
+            innerScript = utf8.decode(base64Decode(b64Match.group(1)!));
+          } else {
+            final unquoted = await Process.run('/bin/sh', ['-c', 'set -- ${h.execution.command}; printf %s "\$3"']);
+            expect(unquoted.exitCode, 0);
+            innerScript = unquoted.stdout as String;
+          }
           final outerTrap = shQuote(r'_outer_status=$?; printf "OUTER_EXIT %s\n" "$_outer_status"');
-          final ran = await Process.run('/bin/sh', ['-c', 'trap $outerTrap 0\n${unquoted.stdout}']);
+          final ran = await Process.run('/bin/sh', ['-c', 'trap $outerTrap 0\n$innerScript']);
           expect(ran.exitCode, exitCode);
           expect(ran.stdout, contains(h.execution.frame(status: exitCode)));
           expect(ran.stdout, endsWith('OUTER_EXIT $exitCode\n'));

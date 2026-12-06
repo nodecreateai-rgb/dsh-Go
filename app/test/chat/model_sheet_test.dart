@@ -334,6 +334,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('crowded channels auto-scroll the selected offscreen channel into view (#2957)', (tester) async {
+      await _openSheet(
+        tester,
+        _harness(crowdedCatalog, model: const ModelSelection(provider: 'aliyun', model: 'aliyun-ds')),
+      );
+      await pumpFrames(tester, 6);
+      final barRect = tester.getRect(find.byType(ListView));
+      final chipRect = tester.getRect(find.text('阿里云百炼'));
+      expect(chipRect.left, greaterThanOrEqualTo(barRect.left));
+      expect(chipRect.right, lessThanOrEqualTo(barRect.right));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('no key: one line and one button', (tester) async {
       await _openSheet(
         tester,

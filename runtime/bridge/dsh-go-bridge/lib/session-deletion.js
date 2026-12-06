@@ -86,12 +86,15 @@ export function createSessionDeletion(ctx, { readBody, send }) {
         send(res, 200, { deleted: true, sessionId: id });
       } catch (error) {
         const code = Object.hasOwn(STATUS, error?.code) ? error.code
-          : error?.name === "SessionAlreadyOwnedError" ? "writer-held" : "failed";
+          : error?.name === "SessionAlreadyOwnedError" ? "writer-held"
+          : error?.name === "SessionPersistenceNotFoundError" ? "not-found" : "failed";
         // Never send filesystem paths, transcript fragments, or engine stacks to clients.
         const messages = { "session-active": "Session has active work.", "session-related": "Session has related scheduled tasks.",
           "writer-held": "Session is owned by another writer. Try again after it closes.", "not-found": "Session was not found.",
           unavailable: "Safe session deletion is unavailable.", failed: "Session deletion failed. Retry to finish cleanup." };
-        ctx.logger?.warn?.(`session deletion: ${code}`);
+        const safeTag = code === "failed" && typeof error?.name === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(error.name)
+          ? ` (${error.name})` : "";
+        ctx.logger?.warn?.(`session deletion: ${code}${safeTag}`);
         send(res, STATUS[code], errorBody(code, messages[code]));
       }
       return true;

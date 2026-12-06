@@ -9,9 +9,64 @@ import 'dart:convert';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../l10n/l10n.dart';
 import 'connection_state.dart';
+
+/// Fallback limits used when the host has no cot-translation plugin installed (#1589).
+const localCotTranslationLimits = CotTranslationLimits(
+  maxTextChars: 1800,
+  provider: 'local',
+  targetLanguage: 'auto',
+  availableProviders: ['local'],
+);
+
+String _bingTargetCode(String target) {
+  final lower = target.toLowerCase();
+  if (lower == 'zh' || lower == 'zh-cn' || lower == 'zh-hans') return 'zh-Hans';
+  if (lower == 'zh-tw' || lower == 'zh-hk' || lower == 'zh-hant') return 'zh-Hant';
+  return target;
+}
+
+/// Direct fallback translation through the same login-free Edge/Bing endpoint used by
+/// `@deepseek-ai/dsh-experimental-translator` when the engine plugin is not enabled.
+Future<String> translateReasoningLocally(
+  String text, {
+  required String targetLanguage,
+  http.Client? client,
+}) async {
+  final owned = client == null;
+  final httpClient = client ?? http.Client();
+  try {
+    final uri = Uri.https('edge.microsoft.com', '/translate/translatetext', {
+      'to': _bingTargetCode(targetLanguage),
+      'isEnterpriseClient': 'false',
+    });
+    final response = await httpClient
+        .post(
+          uri,
+          headers: const {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode([text]),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) throw StateError('local_translate_http_${response.statusCode}');
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is List && decoded.isNotEmpty) {
+      final first = decoded.first;
+      if (first is Map) {
+        final translations = first['translations'];
+        if (translations is List && translations.isNotEmpty) {
+          final translated = (translations.first as Map)['text'];
+          if (translated is String && translated.isNotEmpty) return translated;
+        }
+      }
+    }
+    throw StateError('local_translate_empty');
+  } finally {
+    if (owned) httpClient.close();
+  }
+}
 
 /// The app's interface language, the target of `auto`.
 String get reasoningUiLanguage => AppLocale.current.languageCode;
@@ -22,13 +77,15 @@ String get reasoningUiLanguage => AppLocale.current.languageCode;
 /// shows up on the next open.
 final cotTranslationProvider = FutureProvider.autoDispose<CotTranslationLimits?>((ref) async {
   final client = ref.watch(activeConnectionProvider).value?.client;
-  if (client == null) return null;
-  try {
-    final limits = await client.cotTranslationLimits();
-    return limits.usable ? limits : null;
-  } catch (_) {
-    return null;
+  if (client != null) {
+    try {
+      final limits = await client.cotTranslationLimits();
+      if (limits.usable) return limits;
+    } catch (_) {
+      // Fall through to the built-in local translation fallback (#1589).
+    }
   }
+  return localCotTranslationLimits;
 });
 
 /// Translates one fragment with [limits]' accepted provider and language.
@@ -41,13 +98,17 @@ typedef ReasoningTranslator = Future<String> Function(
 /// The Host call behind [ReasoningTranslator] (a seam for tests).
 final reasoningTranslatorProvider = Provider<ReasoningTranslator?>((ref) {
   final client = ref.watch(activeConnectionProvider).value?.client;
-  if (client == null) return null;
-  return (text, {required limits, sessionId}) => client.translateReasoning(
-    text,
-    targetLanguage: limits.targetFor(reasoningUiLanguage),
-    provider: limits.provider,
-    sessionId: sessionId,
-  );
+  return (text, {required limits, sessionId}) {
+    if (limits.provider == localCotTranslationLimits.provider || client == null) {
+      return translateReasoningLocally(text, targetLanguage: limits.targetFor(reasoningUiLanguage));
+    }
+    return client.translateReasoning(
+      text,
+      targetLanguage: limits.targetFor(reasoningUiLanguage),
+      provider: limits.provider,
+      sessionId: sessionId,
+    );
+  };
 });
 
 /// Whether [text] is worth translating into [target]: reasoning already in

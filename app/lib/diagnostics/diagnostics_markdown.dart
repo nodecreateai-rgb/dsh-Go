@@ -193,6 +193,10 @@ void _phone(StringBuffer b, DiagnosticsSnapshot s) {
   final phone = s.phone;
   if (!phone.ready) {
     b.writeln('- 手机状态不可用');
+  } else if (_isAppleDevice(s.native.device)) {
+    b
+      ..writeln('- 手机操控开关：${phone.enabled} · 桥接监听：${phone.bridgeListening}')
+      ..writeln('- iOS 通道：不使用 Android 无障碍服务（请在 设置 › 手机操控 › 本机连接 查看 CoreDevice / XCTest 状态）');
   } else {
     b
       ..writeln('- 手机操控开关：${phone.enabled} · 桥接监听：${phone.bridgeListening}')
@@ -259,6 +263,12 @@ void _log(StringBuffer b, String title, List<String> lines, int maxLines) {
 String _join(List<Object?> parts, {bool mono = false}) {
   final text = parts.where((p) => p != null && '$p'.trim().isNotEmpty).map((p) => '$p'.trim()).join(' · ');
   return mono && text.isNotEmpty ? '`$text`' : text;
+}
+
+bool _isAppleDevice(Map<String, Object?> device) {
+  final os = '${device['osVersion'] ?? ''}'.toLowerCase();
+  final manufacturer = '${device['manufacturer'] ?? ''}'.toLowerCase();
+  return manufacturer == 'apple' || os.startsWith('ios') || os.startsWith('ipados');
 }
 
 String _android(Map<String, Object?> device) {

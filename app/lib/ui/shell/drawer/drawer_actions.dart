@@ -22,6 +22,7 @@ import '../../../state/workspaces_state.dart';
 import 'folder_sheets.dart';
 import '../session_search_page.dart' show showSessionSearch;
 import 'archive_notice.dart';
+import '../../common/app_dialog.dart';
 import '../../common/brief_notice.dart';
 
 void _toast(ScaffoldMessengerState? messenger, String text, {String? undoLabel, VoidCallback? onUndo}) {
@@ -49,7 +50,11 @@ Future<void> openDrawerViewOptions(BuildContext context, WidgetRef ref, {VoidCal
     case DrawerViewAction.newFolder:
       await createFolderFlow(context, ref);
     case DrawerViewAction.manageFolders:
-      await showManageFolders(context, onEdit: (folder) => editFolderFlow(context, ref, folder));
+      await showManageFolders(
+        context,
+        onEdit: (folder) => editFolderFlow(context, ref, folder),
+        onDelete: (folder) => unawaited(deleteFolderFlow(context, ref, folder, confirm: true)),
+      );
     case DrawerViewAction.select:
       ref.read(drawerSelectionProvider.notifier).start();
   }
@@ -80,16 +85,87 @@ Future<String?> createFolderFlow(BuildContext context, WidgetRef ref, {List<Stri
   }
 }
 
-/// 编辑 a folder's name and mark.
+/// 编辑 a folder's name and mark, or delete it with confirmation (#2872).
 Future<void> editFolderFlow(BuildContext context, WidgetRef ref, DrawerFolder folder) async {
   final view = ref.read(drawerViewProvider.notifier);
   final draft = await showFolderEditor(
     context,
     initial: folder,
     takenNames: ref.read(drawerViewProvider).folders.where((f) => f.id != folder.id).map((f) => f.name),
+    onDelete: () => deleteFolderFlow(context, ref, folder, confirm: true),
   );
   if (draft == null) return;
   await view.updateFolder(folder.id, name: draft.name, tint: () => draft.tint, emoji: () => draft.emoji);
+}
+
+/// Deletes [folder] while keeping its conversations in the chat list (#2872).
+/// Returns true when the folder was deleted. The undo toast keeps the host lease
+/// alive in the background so calling sheets can close immediately.
+Future<bool> deleteFolderFlow(
+  BuildContext context,
+  WidgetRef ref,
+  DrawerFolder folder, {
+  bool confirm = false,
+}) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final owner = container.read(activeHostProvider);
+  var retired = false;
+  final subscription = container.listen(activeHostProvider, (_, next) {
+    if (next != owner) retired = true;
+  });
+  bool owned() => !retired && !subscription.closed;
+  var handedOff = false;
+  try {
+    if (confirm) {
+      final ok = await showAppDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          key: const ValueKey('folder-delete-confirmation'),
+          title: Text(context.l10n.shellDeleteFolderConfirmTitle(folder.name)),
+          content: Text(context.l10n.shellDeleteFolderConfirmBody),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.l10n.commonCancel)),
+            FilledButton(
+              key: const ValueKey('folder-delete-confirm'),
+              style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(context.l10n.shellDeleteFolder),
+            ),
+          ],
+        ),
+      );
+      if (!context.mounted || ok != true || !owned()) return false;
+    }
+    Feel.thud();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final view = ref.read(drawerViewProvider.notifier);
+    final removed = await view.deleteFolder(folder.id, isCurrent: owned);
+    if (removed == null || !owned()) return false;
+    if (messenger != null && messenger.mounted) {
+      handedOff = true;
+      unawaited(() async {
+        Future<void>? undo;
+        try {
+          final notice = messenger.showUndoNotice(
+            appL10n.shellFolderDeleted(folder.name),
+            undoLabel: appL10n.shellUndo,
+            window: const Duration(seconds: 4),
+            onUndo: () {
+              if (!owned()) return;
+              undo = view.restoreFolder(removed.$1, removed.$2, isCurrent: owned);
+            },
+          );
+          await notice.closed;
+          await undo;
+        } finally {
+          subscription.close();
+        }
+      }());
+    }
+    return true;
+  } finally {
+    if (!handedOff) subscription.close();
+  }
 }
 
 /// Long press on a folder: start a chat, edit, or delete the folder.
@@ -144,20 +220,28 @@ Future<void> folderActionsFlow(
   }
 }
 
-/// 移到文件夹 for [ids] (one row, or the multi-select). Ends multi-select
+/// 移到文件夹 for [sessionIds] (one row, or the multi-select). Ends multi-select
 /// once something moved.
-Future<void> moveToFolderFlow(BuildContext context, WidgetRef ref, List<String> ids) async {
-  if (ids.isEmpty) return;
+Future<void> moveToFolderFlow(BuildContext context, WidgetRef ref, List<String> sessionIds) async {
+  if (sessionIds.isEmpty) return;
   final view = ref.read(drawerViewProvider);
   final viewNotifier = ref.read(drawerViewProvider.notifier);
   final selection = ref.read(drawerSelectionProvider.notifier);
-  final folderOf = view.folderOf;
-  final homes = {for (final id in ids) folderOf[id]};
-  final listed = {for (final s in ref.read(drawerScopeProvider)?.sessions ?? const <SessionSummary>[]) s.sessionId};
+  final organization = ref.read(drawerOrganizationProvider);
+  final ids = sessionIds.expand(organization.folderTargets).toSet().toList();
+  final homes = sessionIds.map(organization.folderIdFor).toSet();
+  final listed = {
+    for (final s in ref.read(drawerScopeProvider)?.sessions ?? const <SessionSummary>[])
+      organization.groupId(s.sessionId): organization.folderIdFor(s.sessionId),
+  };
+  final counts = <String, int>{};
+  for (final folderId in listed.values.nonNulls) {
+    counts.update(folderId, (count) => count + 1, ifAbsent: () => 1);
+  }
   final pick = await showMoveToFolderSheet(
     context,
     folders: view.folders,
-    counts: {for (final f in view.folders) f.id: f.sessionIds.where(listed.contains).length},
+    counts: counts,
     currentFolder: homes.length == 1 ? homes.first : null,
     anyFiled: homes.any((h) => h != null),
   );
@@ -171,6 +255,7 @@ Future<void> moveToFolderFlow(BuildContext context, WidgetRef ref, List<String> 
       target = null;
     case PickNewFolder():
       // The editor files them; undo takes them back out (the folder stays).
+      final folderOf = view.folderOf;
       final before = {for (final id in ids) id: folderOf[id]};
       final id = await createFolderFlow(context, ref, sessionIds: ids);
       if (id == null) return;
@@ -194,8 +279,9 @@ Future<void> moveToFolderFlow(BuildContext context, WidgetRef ref, List<String> 
 Future<void> pinSelectionFlow(BuildContext context, WidgetRef ref) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final chosen = container.read(drawerSelectionProvider);
-  final ids = chosen?.toList() ?? const [];
-  if (ids.isEmpty) return;
+  if (chosen == null || chosen.isEmpty) return;
+  final organization = container.read(drawerOrganizationProvider);
+  final ids = chosen.expand(organization.pinTargets).toSet().toList();
   final selectedHost = container.read(activeHostProvider);
   final connection = container.read(readListLiveConnectionProvider);
   if (connection == null) return;

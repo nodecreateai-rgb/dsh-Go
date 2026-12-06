@@ -96,11 +96,29 @@ class _NoticeRowState extends State<NoticeRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final dsh = DshColors.of(context);
     final isError = item.kind == 'error';
+    final isStopped = item.kind == 'aborted' || item.kind == 'interrupted' || item.kind == 'max-tokens' || item.kind == 'blocked';
     final lapsed = isError ? lapsedSubscription(item.failure, item.text) : null;
     final (icon, text) = _content(lapsed);
-    final style = StreamRow.detail(context)?.copyWith(height: 1.45, color: isError ? dsh.danger : null);
+    final stopTone = dark ? const Color(0xFFDDA967) : const Color(0xFFA86B29);
+    final Color badgeTint = isError
+        ? dsh.danger
+        : isStopped
+        ? stopTone
+        : dsh.textTertiary;
+    final style = StreamRow.detail(context)?.copyWith(
+      fontSize: 12.2,
+      fontWeight: isError || isStopped ? FontWeight.w500 : null,
+      height: 1.4,
+      color: isError
+          ? dsh.danger
+          : isStopped
+          ? Color.lerp(stopTone, theme.colorScheme.onSurfaceVariant, 0.32)
+          : null,
+    );
 
     // 一行最多一个键:登录失效、缺 Key 有自己的去处,其余用列表给的。
     final NoticeAction? action;
@@ -131,16 +149,25 @@ class _NoticeRowState extends State<NoticeRow> {
             children: [
               SizedBox.square(
                 dimension: StreamRow.lead,
-                child: DecoratedBox(
-                  // 出错时图形块是 danger 浅底(和工具图标块同形),其余不铺底。
-                  decoration: ShapeDecoration(
-                    color: isError ? dsh.dangerContainer : null,
-                    shape: Squircle.border(StreamRow.lead * 0.32),
-                  ),
-                  child: Icon(
-                    icon,
-                    size: isError ? StreamRow.lead * 0.6 : 16,
-                    color: isError ? dsh.onDangerContainer : dsh.textTertiary,
+                child: Padding(
+                  padding: const EdgeInsets.all(1.5),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: isError || isStopped ? badgeTint.withValues(alpha: dark ? 0.14 : 0.09) : null,
+                      shape: Squircle.border(
+                        6.5,
+                        side: isError || isStopped
+                            ? BorderSide(color: badgeTint.withValues(alpha: dark ? 0.26 : 0.20), width: 0.5)
+                            : BorderSide.none,
+                      ),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        icon,
+                        size: isError || isStopped ? 12.5 : 14.5,
+                        color: badgeTint,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -148,7 +175,7 @@ class _NoticeRowState extends State<NoticeRow> {
               Expanded(
                 // 文字首行与 24 的图形格竖直居中。
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 2.5),
+                  padding: const EdgeInsets.only(top: 3),
                   child: Text(text, style: style),
                 ),
               ),
@@ -235,33 +262,38 @@ class ErrorBanner extends StatelessWidget {
       liveRegion: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
-          color: Color.alphaBlend(container.withValues(alpha: 0.92), theme.colorScheme.surface),
-          shape: Squircle.border(AppShape.md, side: BorderSide(color: accent.withValues(alpha: 0.3), width: 0.5)),
+          color: Color.alphaBlend(container.withValues(alpha: 0.94), theme.colorScheme.surface),
+          shape: Squircle.border(12, side: BorderSide(color: accent.withValues(alpha: 0.26), width: 0.5)),
           shadows: [
             BoxShadow(
-              color: NeutralTones.current(context).shadowInk.withValues(alpha: 0.08),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
+              color: NeutralTones.current(context).shadowInk.withValues(alpha: 0.07),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+          padding: const EdgeInsets.fromLTRB(11, 5, 5, 5),
           child: Row(
             children: [
-              Icon(info ? AppIcons.info : AppIcons.error, size: 17, color: accent),
-              const SizedBox(width: 8),
+              Icon(info ? AppIcons.info : AppIcons.error, size: 15.5, color: accent),
+              const SizedBox(width: 7.5),
               Expanded(
                 child: Text(
                   message,
                   maxLines: maxLines,
                   overflow: maxLines == null ? TextOverflow.visible : TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(color: onContainer),
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, color: onContainer, height: 1.4),
                 ),
               ),
               if (action case final action?)
                 TextButton(
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: onContainer),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(36, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: onContainer,
+                  ),
                   onPressed: action.onPressed,
                   child: Text(action.label),
                 ),
@@ -269,8 +301,13 @@ class ErrorBanner extends StatelessWidget {
                 IconButton(
                   tooltip: l10n.commonClose,
                   onPressed: onDismiss,
-                  iconSize: 18,
-                  style: IconButton.styleFrom(minimumSize: const Size(40, 40), foregroundColor: onContainer),
+                  iconSize: 15,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(30, 30),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: onContainer,
+                  ),
                   icon: const Icon(AppIcons.close),
                 ),
             ],

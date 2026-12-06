@@ -705,12 +705,17 @@ class _ModelRow extends StatelessWidget {
       onTap: onTap,
       // The glyph's ink ends 16 from the card edge, like a chevron's.
       trailing: Transform.translate(
-        offset: const Offset(SettingsMetrics.trailingPad + 10 - SettingsMetrics.inset, 0),
+        offset: const Offset(SettingsMetrics.trailingPad + 8 - SettingsMetrics.inset, 0),
         child: IconButton(
           tooltip: l10n.engineFieldRemoveItem(model.id),
-          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.all(8),
+          constraints: const BoxConstraints.tightFor(
+            width: SettingsMetrics.lineGlyph + 16,
+            height: SettingsMetrics.lineGlyph + 16,
+          ),
+          style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
           color: colors.textTertiary,
-          icon: const Icon(AppIcons.close, size: 20),
+          icon: const Icon(AppIcons.close, size: SettingsMetrics.lineGlyph),
           onPressed: onRemove,
         ),
       ),

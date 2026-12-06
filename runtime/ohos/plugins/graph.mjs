@@ -3,6 +3,11 @@ import { parseRegistrySpec, registryError, secureUrl } from './registry.mjs';
 
 const semver = createRequire(new URL('../../../package.json', import.meta.url))('semver');
 const maxNodes = 512;
+const webRuntimePeers = new Set(['react', 'react-dom', 'react/jsx-runtime']);
+function isWebRuntimePeer(manifest, name) {
+  if (manifest?.dsh?.client?.platform !== 'web') return false;
+  return webRuntimePeers.has(name) || name.startsWith('@deepseek-ai/dsh-client-');
+}
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 function fields(manifest, name) {
   const value = manifest[name] ?? {};
@@ -71,6 +76,14 @@ export async function resolveGraph({ spec, registryClient, hostPackages = new Ma
     nodes.set(id, node);
     const peerMeta = fields(manifest, 'peerDependenciesMeta');
     for (const [name, range] of Object.entries(fields(manifest, 'peerDependencies'))) {
+      if (isWebRuntimePeer(manifest, name)) {
+        if (typeof range !== 'string' || !semver.validRange(range))
+          throw registryError(`${manifest.name}: unsupported host dependency range`);
+        const edge = hostEdge(name, range, hostPackages);
+        if (edge) Object.defineProperty(node.peers, name, { value: edge, enumerable: true });
+        else Object.defineProperty(node.omitted, name, { value: 'web runtime peer', enumerable: true });
+        continue;
+      }
       parseRegistrySpec(`${name}@${range}`);
       const edge = hostEdge(name, range, hostPackages);
       if (edge) Object.defineProperty(node.peers, name, { value: edge, enumerable: true });

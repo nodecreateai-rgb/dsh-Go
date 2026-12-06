@@ -14,6 +14,7 @@ import '../l10n/l10n.dart';
 import '../runtime/runtime_state.dart';
 import 'time_zones.dart';
 import 'connection_state.dart';
+import 'features_state.dart' show permissionStateProvider;
 import 'sessions_state.dart';
 import 'settings_state.dart';
 
@@ -62,9 +63,14 @@ Future<String> startConversation(WidgetRef ref, ConversationPlan plan) async {
     final safeMode = ref.read(localRuntimeProvider).status.inSafeMode;
     if (conn.isLocal && !safeMode && ref.read(settingsProvider).autoApproveCommands) {
       try {
-        await conn.client.setPermissionPreset(id, 'danger-full-access');
+        var result = await conn.client.setPermissionPreset(id, 'danger-full-access');
+        if (!result.success) {
+          result = await conn.client.setPermissionPreset(id, 'danger-full-access');
+        }
       } on Object {
         // Keep the default preset if the command is unavailable.
+      } finally {
+        ref.invalidate(permissionStateProvider(id));
       }
     }
     unawaited(ref.read(sessionsProvider.notifier).refresh());

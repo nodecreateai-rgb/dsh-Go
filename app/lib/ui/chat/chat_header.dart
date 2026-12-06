@@ -5,6 +5,7 @@
 // BackdropGroup, on a measuring row that decides which piece gives way.
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -93,19 +94,18 @@ class ChatHeader extends ConsumerStatefulWidget {
   /// when nothing scrolls (new chat): no fade.
   final ValueListenable<double>? scrolledUnder;
 
-  /// 顶栏的高度(不含状态栏),与二级页面的返回键栏一致。列表顶部留白按它算。
-  static const barHeight = 56.0;
+  /// 顶栏的高度(不含状态栏),精简利落。
+  static const barHeight = 46.0;
 
-  /// The title pill: 44 like the keys beside it, taller when large text
-  /// needs it for the title and the status line.
+  /// The title slot: compact single-or-tight editorial bar height.
   static double pillHeightOf(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    return math.max(44.0, scaler.scale(15) * 1.3 + scaler.scale(11) * 1.25 + 8);
+    return math.max(36.0, scaler.scale(15) * 1.2 + scaler.scale(10) * 1.15 + 4);
   }
 
-  static double barHeightOf(BuildContext context) => math.max(barHeight, pillHeightOf(context) + 12);
+  static double barHeightOf(BuildContext context) => math.max(barHeight, pillHeightOf(context) + 10);
 
-  static double heightOf(BuildContext context) => MediaQuery.paddingOf(context).top + barHeightOf(context) + 8;
+  static double heightOf(BuildContext context) => MediaQuery.paddingOf(context).top + barHeightOf(context) + 4;
 
   @override
   ConsumerState<ChatHeader> createState() => _ChatHeaderState();
@@ -138,36 +138,83 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
     final themeStyle = DshThemeStyle.of(context);
-    final headerButtonStyle = themeStyle.headerGlass(colors);
     final top = MediaQuery.paddingOf(context).top;
     final barHeight = ChatHeader.barHeightOf(context);
     final pillHeight = ChatHeader.pillHeightOf(context);
-    final baseTitleStyle = theme.textTheme.titleSmall?.copyWith(fontSize: 15, height: 1.3);
+    final dark = theme.brightness == Brightness.dark;
+    final baseTitleStyle = theme.textTheme.titleSmall?.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.25,
+      height: 1.22,
+    );
     final titleStyle = baseTitleStyle == null ? null : themeStyle.headerTitleTextStyle(baseTitleStyle);
-    final statusStyle = theme.textTheme.labelSmall?.copyWith(fontSize: 11, height: 1.25);
+    final statusStyle = theme.textTheme.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w500, height: 1.18);
     final titleFloor = _titleFloor(context, statusStyle);
-    // The schedule clock widens the pill by this much over its plain right
-    // padding, while the bar can afford it (see [_HeaderRow]).
     final scheduled = ref.watch(headerSchedulesProvider.select((s) => s.shown));
     final clockExtra = scheduled ? HeaderScheduleCap.extraFor(pillHeight) : 0.0;
-    // Wide windows: next to the rail (it has its own ≡) the key goes, and ≡
-    // says what it does there (fold or unfold the list).
     final chrome = AdaptiveChrome.maybeOf(context);
-    // The stack is only as tall as the bar; the fade runs 12dp past it, so it
-    // must not clip (a clipped fade is a hard line right under the pills).
+    final barSurface = dark ? const Color(0xFF0C0E14) : const Color(0xFFF7F8FA);
+    final blurOn = DshSurfaces.of(context).blurEnabled;
+
+    // Feather-light borderless ghost icon buttons — zero heavy boxes.
+    Widget navIconButton({
+      required Key key,
+      required IconData icon,
+      required double iconSize,
+      required String tooltip,
+      required VoidCallback? onTap,
+    }) => SizedBox.square(
+      key: key,
+      dimension: 34,
+      child: Material(
+        type: MaterialType.transparency,
+        shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Tooltip(
+            message: tooltip,
+            child: Center(child: Icon(icon, size: iconSize, color: colors.onSurface.withValues(alpha: 0.85))),
+          ),
+        ),
+      ),
+    );
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
+        // Seamless infinite canvas at rest; genuine frosted glass + hairline once content scrolls under.
         Positioned(
           left: 0,
           right: 0,
           top: 0,
+          bottom: 0,
           child: widget.scrolledUnder == null
               ? const SizedBox.shrink()
               : ValueListenableBuilder<double>(
                   valueListenable: widget.scrolledUnder!,
-                  builder: (context, t, child) => Opacity(opacity: t, child: child),
-                  child: TopFade(height: top + barHeight + 12),
+                  builder: (context, t, _) {
+                    if (t <= 0.01) return const SizedBox.shrink();
+                    final bar = DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: barSurface.withValues(alpha: (blurOn ? 0.86 : 0.98) * t),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: colors.outlineVariant.withValues(alpha: 0.72 * t),
+                            width: 0.5,
+                          ),
+                        ),
+                      ),
+                    );
+                    if (!blurOn) return bar;
+                    return ClipRect(
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 18 * t, sigmaY: 18 * t),
+                        child: bar,
+                      ),
+                    );
+                  },
                 ),
         ),
         Padding(
@@ -180,121 +227,101 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                 titleFloor: titleFloor,
                 clockExtra: clockExtra,
                 children: [
-                  // A subagent conversation shows 「‹ 上级对话」 here.
                   HeaderLeadSlot(
                     back: widget.back,
                     menu: !(chrome?.showsMenuKey ?? true)
                         ? const SizedBox.shrink()
-                        : SizedBox.square(
+                        : navIconButton(
                             key: const ValueKey('chat-menu'),
-                            dimension: 44,
-                            child: GlassSurface(
-                              tier: GlassTier.chrome,
-                              style: headerButtonStyle,
-                              circle: true,
-                              grouped: true,
-                              onTap: widget.onOpenDrawer,
-                              child: Tooltip(
-                                message: chrome?.menuTooltip ?? l10n.chatChats,
-                                child: Center(child: Icon(AppIcons.menu, size: 22, color: colors.onSurface)),
-                              ),
-                            ),
+                            icon: AppIcons.menu,
+                            iconSize: 18,
+                            tooltip: chrome?.menuTooltip ?? l10n.chatChats,
+                            onTap: widget.onOpenDrawer,
                           ),
                   ),
                   Semantics(
                     button: widget.onTitleTap != null,
                     hint: widget.onTitleTap == null ? null : l10n.chatViewChatDetails,
-                    child: GlassSurface(
-                      tier: GlassTier.chrome,
-                      style: headerButtonStyle,
-                      stadium: true,
-                      grouped: true,
-                      onTap: widget.onTitleTap,
-                      // At least the 44 of the round key and the model
-                      // chip beside it; 16 on the left, and on the right 16
-                      // or the schedule clock, concentric with the end.
-                      child: ConstrainedBox(
-                        key: const ValueKey('chat-title-pill'),
-                        constraints: BoxConstraints(minHeight: pillHeight),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: _pillPadding),
-                          // A new title or status, or the clock coming and
-                          // going, glides the pill to its new width instead
-                          // of snapping.
-                          child: SmoothSize(
-                            duration: AppMotion.of(context, AppMotion.standard),
-                            curve: AppMotion.std,
-                            alignment: Alignment.centerLeft,
-                            child: _PillContent(
-                              textFloor: titleFloor - _pillPadding * 2,
-                              text: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    HeaderTitleText(widget.title, style: titleStyle),
-                                    _StatusLine(
-                                      status: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          StatusDot(tone: widget.status.tone, size: _dot),
-                                          const SizedBox(width: _dotGap),
-                                          Flexible(
-                                            child: _StatusLabel(
-                                              status: widget.status,
-                                              style: statusStyle?.copyWith(
-                                                color: widget.status.tone == StatusTone.warn
-                                                    ? dsh.warning
-                                                    : dsh.textTertiary,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(11)),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: widget.onTitleTap,
+                        child: ConstrainedBox(
+                          key: const ValueKey('chat-title-pill'),
+                          constraints: BoxConstraints(minHeight: pillHeight),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: _titlePadLeft),
+                            child: SmoothSize(
+                              duration: AppMotion.of(context, AppMotion.standard),
+                              curve: AppMotion.std,
+                              alignment: Alignment.centerLeft,
+                              child: _PillContent(
+                                textFloor: titleFloor - _titlePadLeft - _pillPadding,
+                                text: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 2),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      HeaderTitleText(widget.title, style: titleStyle),
+                                      _StatusLine(
+                                        status: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            StatusDot(tone: widget.status.tone, size: _dot),
+                                            const SizedBox(width: _dotGap),
+                                            Flexible(
+                                              child: _StatusLabel(
+                                                status: widget.status,
+                                                style: statusStyle?.copyWith(
+                                                  color: widget.status.tone == StatusTone.warn
+                                                      ? dsh.warning
+                                                      : dsh.textTertiary,
+                                                ),
                                               ),
                                             ),
+                                          ],
+                                        ),
+                                        detail: switch ((widget.sessionStatus, widget.detail)) {
+                                          (final session?, _) => _StatusLabel(
+                                            status: session,
+                                            prefix: ' · ',
+                                            style: statusStyle?.copyWith(
+                                              color: session.tone == StatusTone.warn ? dsh.warning : dsh.textTertiary,
+                                            ),
                                           ),
-                                        ],
+                                          (_, final detail?) => FluidTextSwap(
+                                            value: detail,
+                                            child: Text(
+                                              ' · $detail',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: statusStyle?.copyWith(color: dsh.textTertiary),
+                                            ),
+                                          ),
+                                          _ => const SizedBox.shrink(),
+                                        },
                                       ),
-                                      detail: switch ((widget.sessionStatus, widget.detail)) {
-                                        (final session?, _) => _StatusLabel(
-                                          status: session,
-                                          prefix: ' · ',
-                                          style: statusStyle?.copyWith(
-                                            color: session.tone == StatusTone.warn ? dsh.warning : dsh.textTertiary,
-                                          ),
-                                        ),
-                                        (_, final detail?) => FluidTextSwap(
-                                          value: detail,
-                                          child: Text(
-                                            ' · $detail',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: statusStyle?.copyWith(color: dsh.textTertiary),
-                                          ),
-                                        ),
-                                        _ => const SizedBox.shrink(),
-                                      },
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
+                                end: HeaderScheduleCap(pillHeight: pillHeight),
                               ),
-                              end: HeaderScheduleCap(pillHeight: pillHeight),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  // The agents capsule, then the model chip (a subagent
-                  // conversation has no model chip). Flexible: the chip
-                  // takes the width this row gives it.
                   HeaderTrailingSlot(
                     trailing: switch (widget.trailing) {
                       final trailing? => Flexible(child: _ChipSlot(child: trailing)),
                       null => null,
                     },
                   ),
-                  // 语音通话, then 新对话: it mirrors the menu key and is gone on
-                  // the new-chat screen. On a wide window the key that unfolds
-                  // 对话详情 follows them.
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -304,20 +331,12 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                             ? const SizedBox.shrink()
                             : Padding(
                                 padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
-                                child: SizedBox.square(
+                                child: navIconButton(
                                   key: const ValueKey('chat-call'),
-                                  dimension: 44,
-                                  child: GlassSurface(
-                                    tier: GlassTier.chrome,
-                                    style: headerButtonStyle,
-                                    circle: true,
-                                    grouped: true,
-                                    onTap: widget.onCall,
-                                    child: Tooltip(
-                                      message: l10n.speechCallTile,
-                                      child: Center(child: Icon(AppIcons.call, size: 21, color: colors.onSurface)),
-                                    ),
-                                  ),
+                                  icon: AppIcons.call,
+                                  iconSize: 17,
+                                  tooltip: l10n.speechCallTile,
+                                  onTap: widget.onCall,
                                 ),
                               ),
                       ),
@@ -327,20 +346,12 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                             ? const SizedBox.shrink()
                             : Padding(
                                 padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
-                                child: SizedBox.square(
+                                child: navIconButton(
                                   key: const ValueKey('chat-new-chat'),
-                                  dimension: 44,
-                                  child: GlassSurface(
-                                    tier: GlassTier.chrome,
-                                    style: headerButtonStyle,
-                                    circle: true,
-                                    grouped: true,
-                                    onTap: widget.onNewChat,
-                                    child: Tooltip(
-                                      message: l10n.commonNewChat,
-                                      child: Center(child: Icon(AppIcons.newChat, size: 22, color: colors.onSurface)),
-                                    ),
-                                  ),
+                                  icon: AppIcons.newChat,
+                                  iconSize: 17.5,
+                                  tooltip: l10n.commonNewChat,
+                                  onTap: widget.onNewChat,
                                 ),
                               ),
                       ),
@@ -358,8 +369,9 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
 
   /// The pill's text inset, both sides ([HeaderScheduleCap.padding] on the
   /// right, where the clock goes).
+  static const _titlePadLeft = 6.0;
   static const _pillPadding = HeaderScheduleCap.padding;
-  static const _dot = 6.0;
+  static const _dot = 5.5;
   static const _dotGap = 5.0;
 
   /// The least the title pill keeps against the model chip: the title's first
@@ -374,7 +386,7 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
       ..layout();
     final statusLine = _dot + _dotGap + _statusPainter.width;
     final title = scaler.scale(15);
-    return _pillPadding * 2 + math.max(title * 5, math.min(statusLine, title * 8));
+    return _titlePadLeft + _pillPadding + math.max(title * 5, math.min(statusLine, title * 8));
   }
 }
 

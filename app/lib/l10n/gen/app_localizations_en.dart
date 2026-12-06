@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -4137,13 +4136,13 @@ class L10nEn extends L10n {
   String get chatRegenerateFailed => 'Couldn’t regenerate';
 
   @override
-  String get chatRegeneratedInNewChat => 'Regenerated in a new chat';
+  String get chatRegeneratedInNewChat => 'Regenerating reply';
 
   @override
-  String get chatOpenedInNewChatReattach => 'Opened in a new chat. Reattach files.';
+  String get chatOpenedInNewChatReattach => 'Sending saves a new version. Add attachments again.';
 
   @override
-  String get chatOpenedInNewChat => 'Opened in a new chat';
+  String get chatOpenedInNewChat => 'Editing. Send to save a new version.';
 
   @override
   String chatForkQueuedLeft(String message, int left) {
@@ -4940,19 +4939,25 @@ class L10nEn extends L10n {
   String get chatRegenerate => 'Regenerate';
 
   @override
+  String get chatPreviousReplyVersion => 'Previous reply version';
+
+  @override
+  String get chatNextReplyVersion => 'Next reply version';
+
+  @override
   String get chatBranchFromHere => 'Branch here';
 
   @override
   String get chatEditAndResend => 'Edit and resend';
 
   @override
-  String get chatRegenerateHint => 'Regenerate in a new chat. The original stays as is.';
+  String get chatRegenerateHint => 'Keep the original reply and switch versions in this chat.';
 
   @override
   String get chatBranchHint => 'Continue in a new chat. The original stays as is.';
 
   @override
-  String get chatEditResendHint => 'Edit in a new chat; original stays (reattach files)';
+  String get chatEditResendHint => 'Edit in the composer, then send to add a version. Add attachments again.';
 
   @override
   String get chatSaveToPhotos => 'Save to Photos';
@@ -5249,6 +5254,12 @@ class L10nEn extends L10n {
   String chatArtifactSemantics(String name, String description) {
     return '$name, $description';
   }
+
+  @override
+  String get chatPasteImage => 'Paste image';
+
+  @override
+  String get chatClipboardNoImage => 'No image on the clipboard';
 
   @override
   String get commonCancel => 'Cancel';
@@ -11996,6 +12007,13 @@ class L10nEn extends L10n {
       'When on, Shift+Enter inserts a new line. The on-screen keyboard keeps newlines; Ctrl/⌘+Enter always sends.';
 
   @override
+  String get hubTranslateReasoning => 'Auto-translate expanded thinking';
+
+  @override
+  String get hubTranslateReasoningHint =>
+      'Automatically translates foreign-language reasoning when expanded; switch back to original anytime.';
+
+  @override
   String get hubQuickPanel => 'Swipe-left shortcuts';
 
   @override
@@ -12147,7 +12165,7 @@ class L10nEn extends L10n {
 
   @override
   String get iosPhoneLinkIntro =>
-      'Reads the screen, taps, and types via this iPhone\'s developer services—no computer needed. Turn on Developer Mode and connect LocalDevVPN first.\n\nApprove each task once for up to 30 minutes; pause anytime.';
+      'Reads the screen, taps, and types via this iPhone\'s developer services—no computer needed. Turn on Developer Mode and connect the built-in tunnel or LocalDevVPN first.\n\nOnce enabled, AI can operate continuously with no 30-minute limit and no repeated per-task prompts; pause or disconnect anytime.';
 
   @override
   String get iosPhoneLinkUnavailable => 'Needs iOS 17 or later.';
@@ -12211,6 +12229,10 @@ class L10nEn extends L10n {
   @override
   String get iosPhoneLinkErrorServices =>
       'Developer services don\'t support this CoreDevice connection (redownloading may not help if mounted).\n\nUse XCTest enhancement or take over manually.';
+
+  @override
+  String get iosPhoneLinkErrorDdiAlreadyPresent =>
+      'A developer disk image is already mounted, but required services are missing. Confirm Developer Mode is on and retry Check, or restart the device to clear the old image.';
 
   @override
   String get iosPhoneLinkDdi => 'Developer disk image';
@@ -12280,7 +12302,8 @@ class L10nEn extends L10n {
   String get iosPhoneLinkErrorPairingInvalid => 'This file isn\'t a usable remote pairing record.';
 
   @override
-  String get iosPhoneLinkErrorStorage => 'Save failed: “Kept on this phone” requires a device passcode.';
+  String get iosPhoneLinkErrorStorage =>
+      'Couldn\'t save the pairing record to Keychain. Choose “This time only” or check the app\'s Keychain signing.';
 
   @override
   String get iosPhoneLinkErrorPairingRequired => 'Import a pairing record first.';
@@ -12399,6 +12422,90 @@ class L10nEn extends L10n {
 
   @override
   String get iosPetPipReopen => 'Get picture-in-picture ready again';
+
+  @override
+  String get iosPhoneLinkAutoFound => 'Pairing record detected';
+
+  @override
+  String get iosPhoneLinkAutoFoundHint =>
+      'Found a valid pairing file in DSH Go Documents or Open-In inbox. Import it in one tap.';
+
+  @override
+  String get iosPhoneLinkAutoImport => 'Import now';
+
+  @override
+  String get iosPhoneLinkTunnelTitle => 'On-device developer tunnel';
+
+  @override
+  String get iosPhoneLinkTunnelReady => 'Tunnel reachable (10.7.0.1 ready). You can check the connection directly.';
+
+  @override
+  String get iosPhoneLinkTunnelBuiltinReady => 'Built-in tunnel active (other traffic unaffected)';
+
+  @override
+  String get iosPhoneLinkTunnelBuiltinStopped => 'Built-in local tunnel is available—no separate VPN app required.';
+
+  @override
+  String get iosPhoneLinkTunnelStart => 'Start built-in';
+
+  @override
+  String get iosPhoneLinkTunnelStop => 'Stop';
+
+  @override
+  String get iosPhoneLinkTunnelConflictTitle => 'Another VPN is currently active';
+
+  @override
+  String get iosPhoneLinkTunnelConflictHint =>
+      'DSH Go won\'t silently disconnect your VPN. Copy the split-route rule for 10.7.0.1 to coexist, or switch temporarily (auto-released after use).';
+
+  @override
+  String get iosPhoneLinkTunnelCopyRule => 'Copy split rule';
+
+  @override
+  String get iosPhoneLinkTunnelRuleCopied =>
+      'Copied rule (IP-CIDR,10.7.0.1/32,DIRECT) for Shadowrocket / Clash / Surge / Quantumult X';
+
+  @override
+  String get iosPhoneLinkTunnelTempSwitch => 'Switch temporarily';
+
+  @override
+  String get iosPhoneLinkTunnelExternalHint =>
+      'This build doesn\'t carry the NetworkExtension entitlement. Open LocalDevVPN, or add 10.7.0.1/32 to your active VPN.';
+
+  @override
+  String get iosPhoneLinkTunnelOpenExternal => 'Open LocalDevVPN';
+
+  @override
+  String get iosPhoneLinkErrorVpnConflict =>
+      'Another VPN is active. Add the split-route rule to coexist, or tap Switch temporarily.';
+
+  @override
+  String get iosPhoneLinkErrorTunnelAppMissing =>
+      'LocalDevVPN isn\'t installed. Add 10.7.0.1/32 to your VPN rules, or install LocalDevVPN.';
+
+  @override
+  String get iosPhoneLinkDevModeTitle => 'Developer Mode & VPN coexistence';
+
+  @override
+  String get iosPhoneLinkDevModeHint =>
+      'Go to Settings → Privacy & Security → Developer Mode. Expand below if the option is hidden.';
+
+  @override
+  String get iosPhoneLinkDevModeOpen => 'Open Settings';
+
+  @override
+  String get iosPhoneLinkDevModeMissingTitle => 'Don\'t see “Developer Mode” in Settings?';
+
+  @override
+  String get iosPhoneLinkDevModeMissingBody =>
+      'iOS hides Developer Mode on fresh devices (Apple does not allow apps to toggle it silently).\n\nHow to reveal it:\n1. Connect once to a computer and tap Trust, or install a developer-signed build;\n2. Open Settings → Privacy & Security and scroll to the bottom for Developer Mode;\n3. Turn it on and restart once.';
+
+  @override
+  String get iosPhoneLinkConfirmEachTask => 'Confirm before each task';
+
+  @override
+  String get iosPhoneLinkConfirmEachTaskHint =>
+      'Off by default: once phone control and the on-device connection are on, AI operates continuously with no 30-minute cap. Turn on to confirm before each new task.';
 
   @override
   String get launchScreenTitle => 'Launch screen';
@@ -15821,7 +15928,8 @@ class L10nEn extends L10n {
       'Starts on demand after approval and stops when done, clearing the system “Automation Running” banner.';
 
   @override
-  String get phoneIosSetupHint => 'Keep LocalDevVPN connected. On first use, allow control for 30 minutes.';
+  String get phoneIosSetupHint =>
+      'Keep the developer tunnel connected. Once enabled, AI operates continuously; pause or stop anytime.';
 
   @override
   String get phoneIosReturnHint =>
@@ -16477,7 +16585,7 @@ class L10nEn extends L10n {
   String get phoneUnlockOwnApp => 'DSH Go itself';
 
   @override
-  String get phoneUnlockOwnAppHint => 'Tap and type inside DSH Go';
+  String get phoneUnlockOwnAppHint => 'Read and open DSH Go’s screens';
 
   @override
   String get phoneUnlockBusy => 'Can’t turn on while a task is running';
@@ -16510,7 +16618,7 @@ class L10nEn extends L10n {
   String get phoneUnlockConfirmSecretsTitle => 'Let AI fill in passwords and codes?';
 
   @override
-  String get phoneUnlockConfirmOwnAppTitle => 'Let AI operate DSH Go itself?';
+  String get phoneUnlockConfirmOwnAppTitle => 'Let AI read DSH Go itself?';
 
   @override
   String get phoneUnlockCanTitle => 'Once on, AI can';
@@ -16556,14 +16664,13 @@ class L10nEn extends L10n {
   String get phoneUnlockSecretsRisk2 => 'It could complete a payment or transfer you didn’t intend';
 
   @override
-  String get phoneUnlockOwnAppCan1 => 'Tap and type inside DSH Go, including changing settings';
+  String get phoneUnlockOwnAppCan1 => 'Open DSH Go’s pages; tapping and typing stay blocked';
 
   @override
   String get phoneUnlockOwnAppCan2 => 'Read conversations and settings on DSH Go’s screens';
 
   @override
-  String get phoneUnlockOwnAppRisk1 =>
-      'Malicious instructions could lead AI to approve its own requests or turn confirmations off';
+  String get phoneUnlockOwnAppRisk1 => 'Text on these screens could carry instructions that mislead the AI';
 
   @override
   String get phoneUnlockOwnAppRisk2 => 'What’s on these screens is sent to the model';
@@ -21840,6 +21947,15 @@ class L10nEn extends L10n {
   String get shellDeleteFolder => 'Delete folder';
 
   @override
+  String shellDeleteFolderConfirmTitle(String name) {
+    return 'Delete “$name”?';
+  }
+
+  @override
+  String get shellDeleteFolderConfirmBody =>
+      'The folder will be removed. Its conversations will stay in your chat list.';
+
+  @override
   String get shellDragToReorder => 'Drag to reorder';
 
   @override
@@ -23377,7 +23493,7 @@ class L10nEn extends L10n {
   String get stateChatEarlierHistoryFailed => 'Couldn’t load earlier history';
 
   @override
-  String get stateChatNoEarlierHistory => 'No history before this message—start a new chat instead.';
+  String get stateChatNoEarlierHistory => 'This action needs earlier chat history, but none is available.';
 
   @override
   String get stateCommandNewDescription => 'Start a new chat';
@@ -25121,7 +25237,8 @@ class L10nEn extends L10n {
       locale: localeName,
       other:
           '$count extra items (lorebook, extensions…) can’t be edited here—kept intact on save; existing chats stay unchanged.',
-      one: '1 extra item (lorebook, extensions…) can’t be edited here—kept intact on save; existing chats stay unchanged.',
+      one:
+          '1 extra item (lorebook, extensions…) can’t be edited here—kept intact on save; existing chats stay unchanged.',
     );
     return '$_temp0';
   }

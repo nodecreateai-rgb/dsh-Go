@@ -5,10 +5,12 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
+import '../theme/app_icons.dart';
 import 'namespace_copy.dart';
 import 'schema_form.dart';
 
-SchemaFieldSpec _field(String ns, String key) => SchemaFieldSpec(ns, [key], copy: copyOf(ns, [key]));
+SchemaFieldSpec _field(String ns, String key, {IconData? icon}) =>
+    SchemaFieldSpec(ns, [key], copy: copyOf(ns, [key]), icon: icon);
 
 class AgentLoopSettingsPage extends StatelessWidget {
   const AgentLoopSettingsPage({super.key});
@@ -22,7 +24,7 @@ class AgentLoopSettingsPage extends StatelessWidget {
       title: l10n.engineAgentLoopTitle,
       namespaces: const [ns],
       builder: (context, settings) => schemaFormGroups([
-        SchemaFormSection(fields: [_field(ns, 'maxParallelToolCalls')]),
+        SchemaFormSection(fields: [_field(ns, 'maxParallelToolCalls', icon: AppIcons.agentLoop)]),
       ], settings: settings),
     );
   }
@@ -42,10 +44,19 @@ class ShellSettingsPage extends StatelessWidget {
             ? 'pwsh-sandbox'
             : 'bash-sandbox';
         return schemaFormGroups([
-          SchemaFormSection(fields: [_field(ns, 'timeoutMs'), _field(ns, 'maxOutputBytes')]),
+          SchemaFormSection(
+            fields: [
+              _field(ns, 'timeoutMs', icon: AppIcons.commandTimeout),
+              _field(ns, 'maxOutputBytes', icon: AppIcons.outputLimit),
+            ],
+          ),
           SchemaFormSection(
             title: l10n.commonMore,
-            fields: [_field(ns, 'maxTimeoutMs'), _field(ns, 'maxSpillBytes'), _field(ns, 'graceMs')],
+            fields: [
+              _field(ns, 'maxTimeoutMs', icon: AppIcons.time),
+              _field(ns, 'maxSpillBytes', icon: AppIcons.file),
+              _field(ns, 'graceMs', icon: AppIcons.waiting),
+            ],
           ),
         ], settings: settings);
       },

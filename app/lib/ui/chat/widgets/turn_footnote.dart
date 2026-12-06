@@ -47,42 +47,61 @@ class TurnFootnote extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final dsh = DshColors.of(context);
     final style = AppType.tabular(
-      theme.textTheme.labelSmall!.copyWith(fontSize: 12, color: dsh.textTertiary, height: 1.3),
+      theme.textTheme.labelSmall!.copyWith(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w500,
+        color: dsh.textTertiary,
+        height: 1.2,
+      ),
     );
     final notes = this.notes;
     final options = variants(trace, note: notes?.text);
+    final shape = StadiumBorder(
+      side: BorderSide(
+        color: dark ? Colors.white.withValues(alpha: 0.08) : theme.colorScheme.onSurface.withValues(alpha: 0.065),
+        width: 0.5,
+      ),
+    );
     return Semantics(
       button: onTap != null,
       label: l10n.chatTurnFootnoteSemantics(options.first),
       excludeSemantics: true,
       onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: Squircle.border(AppShape.sm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 36),
-          // 放进 Bleed(8) 的操作行里:左 8 让文字贴正文左缘;右 4 是光学补偿,
-          // 箭头字形在 16 的格子里右侧自带约 5 的空白,补完后笔画贴正文右缘。
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final room = constraints.maxWidth - 16;
-                final text = options.firstWhere((o) => _width(context, o, style) <= room, orElse: () => options.last);
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: notes != null && text == options.first
-                          ? _noted(text, notes, style, dsh)
-                          : Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: style),
-                    ),
-                    Icon(AppIcons.disclosure, size: 16, color: dsh.textTertiary),
-                  ],
-                );
-              },
+      child: Material(
+        color: dark ? Colors.white.withValues(alpha: 0.05) : theme.colorScheme.onSurface.withValues(alpha: 0.04),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 22),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 3, 5, 3),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final room = constraints.maxWidth - 13;
+                  final text = options.firstWhere(
+                    (o) => _width(context, o, style) <= room,
+                    orElse: () => options.last,
+                  );
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: notes != null && text == options.first
+                            ? _noted(text, notes, style, dsh)
+                            : Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: style),
+                      ),
+                      const SizedBox(width: 1),
+                      Icon(AppIcons.disclosure, size: 12, color: dsh.textTertiary),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

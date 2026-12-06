@@ -723,12 +723,13 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       setState(() {});
       return;
     }
+    final error = _attachment.replyBubbleError;
     _onReply(
       id,
       _attachment.text,
       running: _attachment.running,
       attention: _attachment.waitingForOwner,
-      error: _attachment.error == null ? null : _failureText(_attachment.error!),
+      error: error == null ? null : _failureText(error),
     );
     _queueObserve();
   }
@@ -762,6 +763,10 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     _call?.done();
     _submitFailures++;
     if (!mounted || !_attachment.isAttached) return;
+    if (error is CompanionHostError && error.hostFailure == CompanionHostFailure.interrupted) {
+      _notice(context.l10n.activityTraceEngineRestarted);
+      return;
+    }
     if (retry != null && _input.text.isEmpty) _input.text = retry;
     _stage.command('emotion', {'name': 'worried', 'hold': 3000});
     // The line did not become her conversation: it must not stay above her.
@@ -2398,7 +2403,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     final attachment = _attachment;
     final user = attachment.replyId;
     final text = attachment.text;
-    if (!attachment.isAttached || user == null || _baselineUser != user || attachment.error != null) return;
+    if (!attachment.isAttached || user == null || _baselineUser != user || attachment.replyBubbleError != null) return;
     final running = attachment.running;
     final last = _lastReply;
     // Every build and every frame of the bubble's rise lands here; the words
@@ -2418,7 +2423,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
           _stageReady &&
           _baselineUser == user &&
           _bubbleReplyId == user &&
-          attachment.error == null &&
+          attachment.replyBubbleError == null &&
           !_bubbleIsError &&
           _bubble == reply.words) {
         final sources = _visibleReplySources(attachment, reply);
@@ -2794,13 +2799,12 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
         afterSeq, host, ref.read(companionSessionsProvider), routes.loaded);
     final previous = _savedScreenLines;
     if (previous != null && previous.key == key) return previous.lines;
-    final archiveId = archive['id'] as String;
     final rows = store.screenMessagesForLog(
       hostSessionId: session, phoneSessionId: phone, characterId: role, phoneAfterSeq: afterSeq,
     );
     final lines = [
       for (final row in bindings.screenSourcesForRoom(
-        host: host, sourceKey: _characterSourceKey, archive: archiveId, role: role, session: session, rows: rows,
+        host: host, sourceKey: _characterSourceKey, store: store, role: role, session: session, rows: rows,
       ))
         (
           id: row['id']! as String,
@@ -3293,6 +3297,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       (ref.watch(companionInitiativeEnabledProvider) ?? false) ? ref.watch(companionInitiativePaceProvider) : null;
 
   void _choosePace() {
+    ref.read(companionInitiativeEnabledProvider.notifier).retryMenuRead();
     unawaited(
       showAppSheet<void>(
         context,
@@ -3420,11 +3425,31 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   void _openScreen() {
     final screen = ref.read(companionAlwaysOnOwnerProvider).screen;
     unawaited(screen.refresh());
+    var observingAccess = false;
     // Read only while watching is on; a failure then shows as no memory switch.
     final memory = _openMemory()..ignore();
     unawaited(
       showAppSheet<void>(
         context,
+        onRouteChanged: (route, _) {
+          if (observingAccess) return;
+          observingAccess = true;
+          void refreshAccess() {
+            if (route.isCurrent && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+              unawaited(screen.refresh());
+            }
+          }
+          final lifecycle = AppLifecycleListener(onResume: refreshAccess);
+          final service = ref.listenManual(
+            phoneProvider.select((value) => value.status.a11y.serviceConnected),
+            (_, _) => refreshAccess(),
+          );
+          // A navigator can dispose the route without popping it.
+          unawaited(route.completed.then((_) {
+            lifecycle.dispose();
+            service.close();
+          }));
+        },
         builder: (sheet) => ValueListenableBuilder<Map<String, Object?>>(
           valueListenable: screen.state,
           builder: (sheet, state, _) {
@@ -4158,8 +4183,10 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             _preview != null ? _closePreview() : _closeLog();
           },
           // Her top bar, words and input blur what's behind them once between
-          // them (they never overlap), not once each, each time her stage draws.
-          child: BackdropGroup(child: Builder(builder: _buildSections)),
+          // them on Android/HarmonyOS; iOS skips BackdropGroup over WKWebView (#1685).
+          child: companionGroupedGlass
+              ? BackdropGroup(child: Builder(builder: _buildSections))
+              : Builder(builder: _buildSections),
         ),
       ),
     );
@@ -4531,6 +4558,8 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                               lines: 4,
                             ),
                     ),
+                  // A short notice (an interrupted reply, a voice fallback) shows over the log too.
+                  if (_logOpen && _voiceNotice != null) CompanionPill(icon: AppIcons.tip, label: _voiceNotice!),
                   if (_assistantPage != null)
                     InputChip(
                       label: Text(l10n.companionAssistantPageAttached),

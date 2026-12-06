@@ -72,31 +72,48 @@ class ChatCard extends StatelessWidget {
         ? null
         : surfaces.card.copyWith(hairline: accent.withValues(alpha: 0.45), hairlineWidth: 1);
 
+    const radius = BorderRadius.all(Radius.circular(16));
     return GlassSurface(
       tier: GlassTier.card,
-      borderRadius: AppShape.radiusLg,
+      borderRadius: radius,
       style: style,
       child: Material(
         type: MaterialType.transparency,
         clipBehavior: Clip.antiAlias,
-        shape: const RoundedSuperellipseBorder(borderRadius: AppShape.radiusLg),
+        shape: const RoundedSuperellipseBorder(borderRadius: radius),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(inset, inset, inset, 8),
+              padding: const EdgeInsets.fromLTRB(inset, 13, inset, 8),
               child: Row(
                 crossAxisAlignment: titleMaxLines > 1 ? CrossAxisAlignment.start : CrossAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 20, color: accent),
+                  SizedBox.square(
+                    dimension: 24,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: accent.withValues(alpha: theme.brightness == Brightness.dark ? 0.16 : 0.11),
+                        shape: RoundedSuperellipseBorder(
+                          borderRadius: const BorderRadius.all(Radius.circular(7.5)),
+                          side: BorderSide(color: accent.withValues(alpha: 0.20), width: 0.5),
+                        ),
+                      ),
+                      child: Icon(icon, size: 13.5, color: accent),
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       title,
                       maxLines: titleMaxLines,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(height: 1.43),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.34,
+                      ),
                     ),
                   ),
                   if (trailing case final t?) ...[const SizedBox(width: 8), t],
@@ -150,12 +167,12 @@ class ChatCardFooter extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 38),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(ChatCard.inset, 4, ChatCard.inset - 4, 4),
             child: Row(
               children: [
-                Text(label, style: theme.textTheme.labelLarge?.copyWith(color: colors.primary)),
+                Text(label, style: theme.textTheme.labelLarge?.copyWith(fontSize: 12.8, color: colors.primary)),
                 const Spacer(),
                 if (meta case final m?) ...[
                   Text(m, style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary)),
@@ -165,7 +182,7 @@ class ChatCardFooter extends StatelessWidget {
                   turns: iconTurns,
                   duration: AppMotion.of(context, AppMotion.collapse),
                   curve: AppMotion.collapseCurve,
-                  child: Icon(icon, size: 20, color: dsh.textTertiary),
+                  child: Icon(icon, size: 14.5, color: dsh.textTertiary),
                 ),
               ],
             ),

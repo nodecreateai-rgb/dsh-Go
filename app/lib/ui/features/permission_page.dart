@@ -178,6 +178,7 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
     List<Widget> options(List<PermissionOption> choices, String? selected, ValueChanged<String>? onPick) => [
       for (final o in choices)
         _PresetTile(
+          value: o.value,
           title: permissionName(o.value, o.name),
           subtitle: permissionHint(o.value, o.description),
           selected: o.value == selected,
@@ -195,6 +196,7 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
         if (ref.watch(activeHostProvider).isLocal)
           MergeSemantics(
             child: ListPageRow(
+              icon: AppIcons.fileAccess,
               spot: Spots.phoneFiles,
               subtitle: l10n.hubSettingsPhoneFilesHint,
               onTap: () {
@@ -206,6 +208,7 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
           ),
         // The control itself stays on 手机操控: this opens it at that row.
         ListPageRow(
+          icon: AppIcons.phoneControl,
           spot: Spots.permissionPhoneConfirm,
           value: confirm?.label,
           onTap: () => unawaited(openSpot(context, Spots.phoneConfirm)),
@@ -236,7 +239,7 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
               children: options(value.options, value.current, (v) => unawaited(_setCurrent(v))),
             ),
             if (value.current == 'custom') FeatureNote(l10n.featuresPermissionCustomHint),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
           ],
           if (value.invalidDefault)
             FeatureMessage(
@@ -259,7 +262,7 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
             ),
         ],
         if (android) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           phone,
         ] else if (ref.watch(systemActionsProvider.select((s) => s.enabled)))
           FeatureNote(l10n.systemActionsPermissionNote),
@@ -269,8 +272,15 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
 }
 
 class _PresetTile extends StatelessWidget {
-  const _PresetTile({required this.title, required this.selected, required this.onTap, this.subtitle});
+  const _PresetTile({
+    required this.value,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+  });
 
+  final String value;
   final String title;
   final String? subtitle;
   final bool selected;
@@ -279,19 +289,38 @@ class _PresetTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final colors = DshColors.of(context);
+    final risky = value == 'danger-full-access' || value == 'auto';
+    final icon = switch (value) {
+      'read-only' => AppIcons.lock,
+      'workspace-write' => AppIcons.folderOpen,
+      'danger-full-access' => AppIcons.permissionRisky,
+      'auto' => AppIcons.noConfirm,
+      _ => AppIcons.permissions,
+    };
+    final iconColor = risky
+        ? colors.warning
+        : selected
+        ? scheme.primary
+        : null;
     return Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
       child: ListPageRow(
+        icon: icon,
+        iconColor: iconColor,
         title: title,
         subtitle: subtitle,
         subtitleMaxLines: 2,
         onTap: onTap,
         trailing: AnimatedSwitcher(
           duration: AppMotion.of(context, AppMotion.quick),
-          child: selected
-              ? Icon(AppIcons.selected, key: const ValueKey(true), size: 22, color: scheme.primary)
-              : const SizedBox.square(dimension: 22, key: ValueKey(false)),
+          child: Icon(
+            selected ? AppIcons.radioOn : AppIcons.radioOff,
+            key: ValueKey(selected),
+            size: 18,
+            color: selected ? (risky ? colors.warning : scheme.primary) : colors.textTertiary,
+          ),
         ),
       ),
     );

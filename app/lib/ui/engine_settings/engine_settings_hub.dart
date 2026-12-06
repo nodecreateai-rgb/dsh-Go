@@ -52,20 +52,22 @@ class EngineSettingsHubPage extends ConsumerWidget {
     final config = settings == null ? null : ref.watch(pluginConfigProvider).value;
     final plugins = pluginConfigEntries(config);
     final bundles = ref.watch(installedPluginsProvider.select((s) => s.value));
-    final rows = <(IconData, SettingsPageId, String?, Widget)>[
+    final rows = <(IconData, int, SettingsPageId, String?, Widget)>[
       (
         AppIcons.subagents,
+        0,
         SettingsPageId.subagent,
         depth is num ? (depth is int ? l10n.engineLayerCount(depth) : l10n.engineLayerValue('$depth')) : null,
         const SubagentSettingsPage(),
       ),
       (
         AppIcons.agentLoop,
+        1,
         SettingsPageId.agentLoop,
         number('agent-loop', 'maxParallelToolCalls'),
         const AgentLoopSettingsPage(),
       ),
-      (AppIcons.commandTimeout, SettingsPageId.shell, number(shellNs, 'timeoutMs'), const ShellSettingsPage()),
+      (AppIcons.commandTimeout, 6, SettingsPageId.shell, number(shellNs, 'timeoutMs'), const ShellSettingsPage()),
     ];
     return AppPage.list(
       title: l10n.engineSettingsTitle,
@@ -86,10 +88,10 @@ class EngineSettingsHubPage extends ConsumerWidget {
           sw.SettingsSection(
             title: l10n.engineSettingsRun,
             children: [
-              for (final (icon, id, value, page) in rows)
+              for (final (icon, tint, id, value, page) in rows)
                 sw.SettingsTile(
                   icon: icon,
-                  tinted: false,
+                  tint: tint,
                   spot: SettingsIndex.entry(id),
                   value: value == null ? null : Text(value),
                   onTap: () => _open(context, page),
@@ -101,7 +103,7 @@ class EngineSettingsHubPage extends ConsumerWidget {
             children: [
               sw.SettingsTile(
                 icon: AppIcons.pluginInventory,
-                tinted: false,
+                tint: 4,
                 spot: SettingsIndex.entry(SettingsPageId.pluginInventory),
                 onTap: () => _open(context, const PluginInventoryPage()),
               ),
@@ -109,7 +111,7 @@ class EngineSettingsHubPage extends ConsumerWidget {
               if (config?.scope.status == PluginScopeStatus.failed)
                 sw.SettingsTile(
                   icon: AppIcons.error,
-                  tinted: false,
+                  danger: true,
                   title: l10n.pluginConfigListFailed,
                   value: Text(l10n.commonRetry),
                   onTap: () => retryPluginList(ref),
@@ -117,7 +119,7 @@ class EngineSettingsHubPage extends ConsumerWidget {
               for (final ns in plugins)
                 sw.SettingsTile(
                   icon: AppIcons.plugin,
-                  tinted: false,
+                  tint: 4,
                   spot: pluginFormSpot(ns, (l) => pluginConfigTitle(ns, bundles, state: config, l10n: l)),
                   // Fixed by an overlay: said here, not only once opened.
                   subtitle: pluginConfigReadOnlyNote(config, ns, l10n: l10n),

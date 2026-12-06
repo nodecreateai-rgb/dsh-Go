@@ -5,6 +5,13 @@
 #include <pthread.h>
 #include <signal.h>
 #include <sys/resource.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#include <sys/sysctl.h>
+#if TARGET_OS_IOS
+#include <os/proc.h>
+#endif
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -55,6 +62,33 @@ std::unique_ptr<node::MultiIsolatePlatform> platform;
 
 // Node raises this only when it owns the process, and kNoAdjustResourceLimits says it
 // doesn't. An iOS app starts at 256, shared with everything else in the app.
+// Scale V8's old-space limit with device RAM and remaining iOS jetsam headroom
+// instead of capping every iPhone/iPad at 256 MiB (#2869).
+size_t EngineOldSpaceMiB() {
+  constexpr size_t kMinMiB = 256;
+  constexpr size_t kMaxMiB = 1024;
+  constexpr size_t kStepMiB = 64;
+  size_t budget = kMinMiB;
+#ifdef __APPLE__
+  uint64_t memsize = 0;
+  size_t len = sizeof(memsize);
+  if (sysctlbyname("hw.memsize", &memsize, &len, nullptr, 0) == 0 && memsize > 0) {
+    // Match Android's physical RAM / 4 rule, then clamp conservatively for iOS jetsam.
+    budget = static_cast<size_t>((memsize / (1024ULL * 1024ULL)) / 4);
+  }
+#if TARGET_OS_IOS
+  const size_t available = os_proc_available_memory();
+  if (available > 0) {
+    // Never let V8 old space consume more than half of the remaining jetsam headroom.
+    const size_t headroom_budget = (available / (1024 * 1024)) / 2;
+    budget = std::min(budget, headroom_budget);
+  }
+#endif
+#endif
+  budget = (budget / kStepMiB) * kStepMiB;
+  return std::clamp(budget, kMinMiB, kMaxMiB);
+}
+
 void RaiseFileLimit() {
   rlimit limit{};
   if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
@@ -263,9 +297,9 @@ extern "C" __attribute__((visibility("default"))) int dsh_node_start(int argc, c
       return RejectStartup("ERR_IOS_GUEST_PRELOAD");
     }
   }
-  // Node's defaults assume a server's memory: left alone, the heap grows until iOS ends
-  // the app. These held a five-tool round with a large JSON worker; not yet set on a device.
-  run.arguments = {argv[0], argv[1], "--max-old-space-size=256", "--max-semi-space-size=4", "--require", worker_preload, kPlatformImport, argv[2], argv[3]};
+  // Scale V8 heap with device memory and iOS jetsam headroom so long sessions don't exit(70).
+  const std::string max_old_space = "--max-old-space-size=" + std::to_string(EngineOldSpaceMiB());
+  run.arguments = {argv[0], argv[1], max_old_space, "--max-semi-space-size=4", "--require", worker_preload, kPlatformImport, argv[2], argv[3]};
   run.arguments.insert(run.arguments.end(), argv + 4, argv + argc);
   // The shared host fixes its own profile. What iOS adds (the phone tools) sits next to
   // it, written by the app for this run, and the CLI only takes --patch here.

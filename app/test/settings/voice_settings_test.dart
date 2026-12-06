@@ -148,6 +148,24 @@ void main() {
       expect(find.byKey(const ValueKey('speech-call-background')), findsOneWidget);
     });
 
+    testWidgets('on iOS all cloud/system/auto modes and custom cloud form remain selectable', (tester) async {
+      await page(tester, 'ios', height: 4000);
+      expect(find.byKey(const ValueKey('voice-mode-auto')), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice-mode-deepseek')), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice-mode-system')), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice-mode-cloud')), findsOneWidget);
+      expect(find.byKey(engine), findsNothing, reason: 'local iOS engine has no offline voice model');
+      expect(find.byType(VoiceModelCard), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('voice-mode-cloud')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('voice-cloud-form')), findsOneWidget);
+    });
+
+    testWidgets('on iOS with a remote host engine mode stays selectable', (tester) async {
+      await page(tester, 'ios', host: const HostRef.ssh('pc'), height: 4000);
+      expect(find.byKey(engine), findsOneWidget);
+    });
+
     test('a mode saved for a remote host is automatic on its own engine', () {
       expect(voiceModeOnHarmonyLocal(VoiceMode.engine), VoiceMode.auto);
       expect(voiceModeOnHarmonyLocal(VoiceMode.system), VoiceMode.system);

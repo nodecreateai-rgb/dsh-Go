@@ -131,7 +131,9 @@ final class IOSPetOverlay: NSObject {
     picture.onSetPlaying = { [weak self] playing in
       guard let self else { return false }
       if self.policy.task != nil {
-        if !playing { self.pauseCurrentTask() }
+        // Only treat an explicit pause on an active, unsuspended PiP window as a user pause.
+        // Background transitions and system PiP teardowns can emit setPlaying(false) while inactive.
+        if !playing && self.picture.active && !self.picture.suspended { self.pauseCurrentTask() }
         // A second system play tap cannot clear the admission lock. The user
         // must return to the app and explicitly choose Continue or Stop.
         if self.policy.paused { self.policy.requestRestore(); self.presentStopConfirmation() }

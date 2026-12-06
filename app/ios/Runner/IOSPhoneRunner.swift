@@ -37,7 +37,11 @@ final class IOSPhoneRunner {
 
   init(actions: IOSPhoneActions, selfRunner: IOSPhoneSelfRunner? = nil) {
     self.actions = actions
-    self.consent = IOSPhoneTaskConsent(actions: actions)
+    self.consent = IOSPhoneTaskConsent(
+      actions: actions,
+      requirePrompt: { IOSPhoneLink.shared.confirmEachTask },
+      grantDuration: nil
+    )
     self.selfRunner = selfRunner ?? .shared
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil

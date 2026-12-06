@@ -81,29 +81,69 @@ class _BitsetFieldSheetState extends State<BitsetFieldSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => FieldSheetFrame(
-    title: widget.title,
-    actions: EditorSheetActions(
-      busy: _busy,
-      onDone: () => unawaited(_save()),
-      onRestore: widget.modified ? () => unawaited(_save(reset: true)) : null,
-    ),
-    children: [
-      for (final entry in widget.bits.entries)
-        CheckboxListTile(
-          key: ValueKey('bit-${entry.key}'),
-          title: Text(entry.key),
-          value: (_value & entry.value) != 0,
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
-          onChanged: _busy || entry.value == 0
-              ? null
-              : (checked) => setState(() {
-                  _value = (checked == true ? _value | entry.value : _value & ~entry.value).toSigned(32);
-                  _failed = false;
-                }),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final dividerColor = dark
+        ? Colors.white.withValues(alpha: 0.065)
+        : scheme.onSurface.withValues(alpha: 0.06);
+    final entries = widget.bits.entries.toList(growable: false);
+    return FieldSheetFrame(
+      title: widget.title,
+      actions: EditorSheetActions(
+        busy: _busy,
+        onDone: () => unawaited(_save()),
+        onRestore: widget.modified ? () => unawaited(_save(reset: true)) : null,
+      ),
+      children: [
+        SheetCard(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Material(
+            type: MaterialType.transparency,
+            child: CheckboxTheme(
+              data: CheckboxTheme.of(context).copyWith(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+                side: BorderSide(
+                  color: dark ? Colors.white.withValues(alpha: 0.24) : scheme.onSurface.withValues(alpha: 0.22),
+                  width: 1.3,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, entry) in entries.indexed) ...[
+                    if (i > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: SizedBox(height: 0.5, child: ColoredBox(color: dividerColor)),
+                      ),
+                    CheckboxListTile(
+                      key: ValueKey('bit-${entry.key}'),
+                      dense: true,
+                      title: Text(
+                        entry.key,
+                        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w500),
+                      ),
+                      value: (_value & entry.value) != 0,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      onChanged: _busy || entry.value == 0
+                          ? null
+                          : (checked) => setState(() {
+                              _value = (checked == true ? _value | entry.value : _value & ~entry.value).toSigned(32);
+                              _failed = false;
+                            }),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
-      SheetHelper(error: _failed ? context.l10n.commonSaveFailed : null),
-    ],
-  );
+        SheetHelper(error: _failed ? context.l10n.commonSaveFailed : null),
+      ],
+    );
+  }
 }

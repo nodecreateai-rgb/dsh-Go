@@ -61,8 +61,8 @@ String effortLabel(String id, [String? fallback]) => switch (id) {
   _ => fallback ?? id,
 };
 
-/// The model in a phone's open composer: a plain pill beside the +, the same weight as
-/// it, saying what this message goes out with and a tap from changing it.
+/// The model in the composer's bottom bar: a feather-light borderless selector
+/// with a luminous multi-stop spark, crisp two-tone label, and micro chevron.
 class ComposerModelPill extends ConsumerWidget {
   const ComposerModelPill({super.key, required this.selection, required this.onSelected});
 
@@ -74,11 +74,13 @@ class ComposerModelPill extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final dsh = DshColors.of(context);
     final catalog = ref.watch(currentModelCatalogProvider);
     final effective = selection ?? catalog?.defaultSelection;
     final effort = effective?.reasoningEffort;
     final name = modelShortName(effective, catalog);
-    final label = effort == null ? name : '$name ${effortLabel(effort)}';
+    final effortText = effort == null ? null : effortLabel(effort);
+    final keyText = effortText == null ? name : '$name\u0000$effortText';
     void open() {
       Composer.prepareFooterAction(context);
       showModelSheet(context, current: effective, onSelected: onSelected);
@@ -87,39 +89,78 @@ class ComposerModelPill extends ConsumerWidget {
       button: true,
       label: [
         l10n.viewModelLabel(name),
-        if (effort != null) l10n.viewModelEffortLabel(effortLabel(effort)),
+        if (effortText != null) l10n.viewModelEffortLabel(effortText),
       ].join(l10n.viewListSeparator),
       excludeSemantics: true,
       onTap: open,
       child: Pressable(
         behavior: HitTestBehavior.translucent,
-        child: InkResponse(
-          key: const ValueKey('composer-model'),
-          onTap: open,
-          highlightShape: BoxShape.rectangle,
-          borderRadius: AppShape.radiusLg,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: ShapeDecoration(color: colors.onSurface.withValues(alpha: 0.06), shape: const StadiumBorder()),
-            // As wide as its words: the row's free space stays between it and the keys.
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: SmoothSize(
-                duration: AppMotion.of(context, AppMotion.quick),
-                curve: AppMotion.std,
-                alignment: AlignmentDirectional.centerStart,
-                child: FluidTextSwap(
-                  value: label,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontSize: 12.5,
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w400,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(9)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('composer-model'),
+            onTap: open,
+            customBorder: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(9)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 30),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: SmoothSize(
+                    duration: AppMotion.of(context, AppMotion.quick),
+                    curve: AppMotion.std,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ShaderMask(
+                          blendMode: BlendMode.srcIn,
+                          shaderCallback: (bounds) => const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFF06B6D4)],
+                          ).createShader(bounds),
+                          child: const Icon(AppIcons.providers, size: 14, color: Colors.white),
+                        ),
+                        const SizedBox(width: 5.5),
+                        Flexible(
+                          child: FluidTextSwap(
+                            value: keyText,
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: name,
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      fontSize: 12.5,
+                                      color: colors.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.1,
+                                    ),
+                                  ),
+                                  if (effortText != null)
+                                    TextSpan(
+                                      text: '  $effortText',
+                                      style: theme.textTheme.labelMedium?.copyWith(
+                                        fontSize: 12,
+                                        color: dsh.textTertiary,
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Icon(AppIcons.expand, size: 12.5, color: dsh.textTertiary),
+                      ],
                     ),
                   ),
                 ),
@@ -145,14 +186,14 @@ class ModelChip extends ConsumerWidget {
   final ValueChanged<ModelSelection> onSelected;
   final bool grouped;
 
-  // The chevron's glyph carries ~4 of its own air on the right: 12 + 0 on
-  // the left reads the same as 8 + 4 on the right.
-  static const _padStart = 12.0;
-  static const _padEnd = 8.0;
-  static const _chevron = 16.0;
+  static const _padStart = 10.0;
+  static const _padEnd = 7.0;
+  static const _spark = 13.0;
+  static const _sparkGap = 5.0;
+  static const _chevron = 14.0;
 
-  /// The narrowest the chip gets: the chevron, no words.
-  static const compactWidth = _padStart + _chevron + _padEnd;
+  /// The narrowest the chip gets: spark + chevron, no words.
+  static const compactWidth = _padStart + _spark + _sparkGap + _chevron + _padEnd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -163,73 +204,76 @@ class ModelChip extends ConsumerWidget {
     final effort = effective?.reasoningEffort;
     final label = modelShortName(effective, catalog);
     final quick = AppMotion.of(context, AppMotion.quick);
-    final em = MediaQuery.textScalerOf(context).scale(13);
-    final style = theme.textTheme.labelMedium?.copyWith(fontSize: 13);
+    final em = MediaQuery.textScalerOf(context).scale(12.5);
+    final style = theme.textTheme.labelMedium?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600);
     void open() => showModelSheet(context, current: effective, onSelected: onSelected);
-    return GlassSurface(
-      tier: GlassTier.chrome,
-      // Built by the screen, not by the header, so it asks for the header's glass itself.
-      style: DshThemeStyle.of(context).headerGlass(theme.colorScheme),
-      stadium: true,
-      grouped: grouped,
-      onTap: open,
-      child: Semantics(
-        label: [
-          l10n.viewModelLabel(label),
-          if (effort != null) l10n.viewModelEffortLabel(effortLabel(effort)),
-        ].join(l10n.viewListSeparator),
-        button: true,
+    final dark = theme.brightness == Brightness.dark;
+    final chipBg = dark ? Colors.white.withValues(alpha: 0.08) : theme.colorScheme.primary.withValues(alpha: 0.075);
+    final chipBorder = dark ? Colors.white.withValues(alpha: 0.11) : theme.colorScheme.primary.withValues(alpha: 0.16);
+    return Material(
+      color: chipBg,
+      shape: StadiumBorder(side: BorderSide(color: chipBorder, width: 0.5)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: open,
-        excludeSemantics: true,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(_padStart, 0, _padEnd, 0),
-            child: SmoothSize(
-              duration: AppMotion.of(context, AppMotion.standard),
-              curve: AppMotion.std,
-              alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: AnimatedSwitcher(
-                      duration: quick,
-                      layoutBuilder: (current, previous) =>
-                          Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                      child: _ChipLabel(
-                        key: ValueKey('$label\u0000$effort'),
-                        gap: 5,
-                        // About two letters and an ellipsis; a long name
-                        // stops at ten characters' width.
-                        minTextWidth: em * 2.5,
-                        maxTextWidth: em * 10,
-                        children: [
-                          if (effort != null)
-                            Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(text: label),
-                                  TextSpan(
-                                    text: ' · ${effortLabel(effort)}',
-                                    style: TextStyle(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                      fontWeight: FontWeight.w400,
+        child: Semantics(
+          label: [
+            l10n.viewModelLabel(label),
+            if (effort != null) l10n.viewModelEffortLabel(effortLabel(effort)),
+          ].join(l10n.viewListSeparator),
+          button: true,
+          onTap: open,
+          excludeSemantics: true,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(_padStart, 0, _padEnd, 0),
+              child: SmoothSize(
+                duration: AppMotion.of(context, AppMotion.standard),
+                curve: AppMotion.std,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(AppIcons.providers, size: _spark, color: theme.colorScheme.primary),
+                    const SizedBox(width: _sparkGap),
+                    Flexible(
+                      child: AnimatedSwitcher(
+                        duration: quick,
+                        layoutBuilder: (current, previous) =>
+                            Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+                        child: _ChipLabel(
+                          key: ValueKey('$label\u0000$effort'),
+                          gap: 3,
+                          minTextWidth: em * 2.5,
+                          maxTextWidth: em * 10,
+                          children: [
+                            if (effort != null)
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(text: label),
+                                    TextSpan(
+                                      text: ' · ${effortLabel(effort)}',
+                                      style: TextStyle(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: style,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: style,
-                            ),
-                          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-                        ],
+                            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  Icon(AppIcons.expand, size: _chevron, color: theme.colorScheme.onSurfaceVariant),
-                ],
+                    Icon(AppIcons.expand, size: _chevron, color: theme.colorScheme.onSurfaceVariant),
+                  ],
+                ),
               ),
             ),
           ),
@@ -241,9 +285,8 @@ class ModelChip extends ConsumerWidget {
 
 /// The chip's words: the first of [children] that fits whole (the name with
 /// its depth, then the name alone). The last one shortens with an ellipsis
-/// when nothing fits, and the words go altogether, with the [gap] in front of
-/// them, once less than [minTextWidth] would show. Never wider than
-/// [maxTextWidth].
+/// when nothing fits, and the words go altogether, with the [gap] after them,
+/// once less than [minTextWidth] would show. Never wider than [maxTextWidth].
 ///
 /// Its min intrinsic width is the last child whole, its max intrinsic width
 /// the first: what the header weighs the title against.
@@ -375,8 +418,8 @@ class _RenderChipLabel extends RenderBox
     }
     final (child, width) = pick;
     child.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
-    (child.parentData! as _ChipLabelParentData).offset = Offset(_gap, 0);
-    size = constraints.constrain(Size(_gap + child.size.width, child.size.height));
+    (child.parentData! as _ChipLabelParentData).offset = Offset.zero;
+    size = constraints.constrain(Size(child.size.width + _gap, child.size.height));
   }
 
   @override
@@ -703,8 +746,8 @@ class ManageModelsLink extends StatelessWidget {
 }
 
 /// 渠道筛选:放得下就是一条整宽的 [SegmentedPill];渠道多、放不下时换成
-/// 横向可滑的一排胶囊(两端与内容对齐,滑动时可以出到弹层边缘)。
-class _ChannelBar extends StatelessWidget {
+/// 横向可滑的一排胶囊(两端与内容对齐,滑动时可以出到弹层边缘,并自动滚到当前选中项)。
+class _ChannelBar extends StatefulWidget {
   const _ChannelBar({required this.groups, required this.shown, required this.onChanged});
 
   final List<ProviderGroup> groups;
@@ -714,38 +757,82 @@ class _ChannelBar extends StatelessWidget {
   static const height = 40.0;
 
   @override
+  State<_ChannelBar> createState() => _ChannelBarState();
+}
+
+class _ChannelBarState extends State<_ChannelBar> {
+  final Map<String, GlobalKey> _chipKeys = {};
+
+  GlobalKey _keyFor(String id) => _chipKeys.putIfAbsent(id, GlobalKey.new);
+
+  @override
+  void initState() {
+    super.initState();
+    _revealSelected(animate: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChannelBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final activeIds = {for (final g in widget.groups) g.id};
+    _chipKeys.removeWhere((id, _) => !activeIds.contains(id));
+    if (oldWidget.shown != widget.shown || oldWidget.groups.length != widget.groups.length) {
+      _revealSelected(animate: oldWidget.shown != widget.shown);
+    }
+  }
+
+  void _revealSelected({required bool animate}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _chipKeys[widget.shown]?.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.5,
+        duration: animate ? AppMotion.of(context, AppMotion.standard) : Duration.zero,
+        curve: AppMotion.std,
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     const inset = SheetTitleBar.inset;
     return LayoutBuilder(
       builder: (context, constraints) {
         final room = constraints.maxWidth - 2 * inset;
-        final natural = SegmentedPill.naturalWidth(context, [for (final g in groups) g.name]);
+        final natural = SegmentedPill.naturalWidth(context, [for (final g in widget.groups) g.name]);
         if (natural <= room) {
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: inset),
             child: SegmentedPill<String>(
-              height: height,
-              segments: [for (final g in groups) PillSegment(g.id, g.name)],
-              selected: shown,
-              onChanged: onChanged,
+              height: _ChannelBar.height,
+              segments: [for (final g in widget.groups) PillSegment(g.id, g.name)],
+              selected: widget.shown,
+              onChanged: widget.onChanged,
             ),
           );
         }
         final style = SegmentedPill.labelStyle(context);
-        final rowHeight = MediaQuery.textScalerOf(context).scale(height);
+        final rowHeight = MediaQuery.textScalerOf(context).scale(_ChannelBar.height);
         return SizedBox(
           height: rowHeight,
-          child: ListView.separated(
+          child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: inset),
-            itemCount: groups.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, i) => _ChannelChip(
-              label: groups[i].name,
-              selected: groups[i].id == shown,
-              style: style,
-              onTap: () => onChanged(groups[i].id),
-            ),
+            scrollCacheExtent: const ScrollCacheExtent.pixels(10000),
+            children: [
+              for (var i = 0; i < widget.groups.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                _ChannelChip(
+                  key: _keyFor(widget.groups[i].id),
+                  label: widget.groups[i].name,
+                  selected: widget.groups[i].id == widget.shown,
+                  style: style,
+                  onTap: () => widget.onChanged(widget.groups[i].id),
+                ),
+              ],
+            ],
           ),
         );
       },
@@ -756,7 +843,7 @@ class _ChannelBar extends StatelessWidget {
 /// 一颗渠道胶囊:选中的和 [SegmentedPill] 的滑块同一种料(浅色白、深色亮灰,
 /// 带一点投影),没选中的是底槽色。
 class _ChannelChip extends StatelessWidget {
-  const _ChannelChip({required this.label, required this.selected, required this.style, required this.onTap});
+  const _ChannelChip({super.key, required this.label, required this.selected, required this.style, required this.onTap});
 
   final String label;
   final bool selected;

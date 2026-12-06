@@ -9,6 +9,28 @@ set -uo pipefail
 note() { printf '::notice title=%s::%s\n' "$1" "$(printf '%s' "$2" | tr '\n' ' ' | cut -c1-900)"; }
 fail() { printf '::error title=archive::%s\n' "$(printf '%s' "$1" | tr '\n' ' ' | cut -c1-900)"; failed=1; }
 failed=0
+placed_companion=0
+cleanup() {
+  if [ "$placed_companion" -eq 1 ]; then
+    rm -f app/assets/companion/whale-girl.zip
+  fi
+}
+trap cleanup EXIT
+
+# Release builds carry the licensed whale-girl companion pack (same as Android's
+# tooling/build-apk.sh); CI builds without the pack file keep working unless
+# DSH_REQUIRE_COMPANION_PACK=1 is set.
+companion_asset="app/assets/companion/whale-girl.zip"
+if [ "${DSH_IOS_NO_COMPANION:-0}" != "1" ] && [ ! -f "$companion_asset" ]; then
+  pack="${DSH_COMPANION_PACK:-$HOME/keys/dsh-go/companion-pack-whale-girl.zip}"
+  if [ -f "$pack" ]; then
+    python3 -I tooling/companion_pack.py place "$pack" || { fail 'companion pack placement failed'; exit 1; }
+    placed_companion=1
+  elif [ "${DSH_REQUIRE_COMPANION_PACK:-0}" = "1" ]; then
+    fail "missing companion pack at $pack (set DSH_COMPANION_PACK or place $companion_asset)"
+    exit 1
+  fi
+fi
 
 # Archive can also be run independently of the Flutter build wrapper. Prepare
 # the pinned native inputs before Xcode reads its conditional xcconfig.
@@ -16,7 +38,10 @@ bash tooling/ios/build-phone-self-runner.sh || { fail 'phone native library prep
 
 archive="$RUNNER_TEMP/Runner.xcarchive"
 log="$(mktemp)"
-(cd app && flutter build ios --release --no-codesign --config-only) >"$log" 2>&1 || {
+flutter_args=(build ios --release --no-codesign --config-only)
+[ -n "${DSH_IOS_BUILD_NAME:-}" ] && flutter_args+=(--build-name "$DSH_IOS_BUILD_NAME")
+[ -n "${DSH_IOS_BUILD_NUMBER:-}" ] && flutter_args+=(--build-number "$DSH_IOS_BUILD_NUMBER")
+(cd app && flutter "${flutter_args[@]}") >"$log" 2>&1 || {
   tail -20 "$log"
   fail "flutter couldn't write the configuration: $(tail -3 "$log")"
   exit 1
@@ -115,6 +140,10 @@ done
 mkdir -p "$RUNNER_TEMP/ipa/Payload"
 cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
 (cd "$RUNNER_TEMP/ipa" && /usr/bin/ditto -c -k --keepParent Payload "$RUNNER_TEMP/DSH-Go-unsigned.ipa")
+if [ -f "$companion_asset" ] || [ "${DSH_REQUIRE_COMPANION_PACK:-0}" = "1" ]; then
+  python3 -I tooling/companion_pack.py check "$RUNNER_TEMP/DSH-Go-unsigned.ipa" \
+    || fail 'companion pack missing or uncredited in unsigned IPA'
+fi
 note 'archive ipa' "$(du -h "$RUNNER_TEMP/DSH-Go-unsigned.ipa" | cut -f1), unsigned, in the ios-unsigned-ipa artifact"
 
 note 'archive' "$( [ "$failed" -eq 0 ] && echo 'looks whole' || echo 'see the errors')"

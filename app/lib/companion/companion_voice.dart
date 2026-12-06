@@ -190,6 +190,7 @@ class CompanionSpeaker {
   final _events = StreamController<CompanionVoiceEvent>.broadcast();
 
   CompanionVoiceSettings _settings = const CompanionVoiceSettings();
+  final _stops = StreamController<void>.broadcast(sync: true);
   bool _phoneReady = false;
   Future<void> _phoneLines = Future.value();
   int _generation = 0;
@@ -204,12 +205,15 @@ class CompanionSpeaker {
   final _ends = <String, Completer<void>>{};
   final _loudness = <String, List<double>>{};
   final _files = <String, File>{};
+  final _inFlightClients = <http.Client>{};
   var _cut = Completer<void>();
 
   /// Why the last fetched sentence failed, for the settings page.
   String? lastError;
 
   Stream<CompanionVoiceEvent> get events => _events.stream;
+  /// A preview or another caller can stop a sentence before native playback knows its ID.
+  Stream<void> get stops => _stops.stream;
 
   /// The settings to speak with from now on; a different source cuts what is under way.
   set settings(CompanionVoiceSettings next) {
@@ -263,12 +267,17 @@ class CompanionSpeaker {
   void stop() {
     _generation++;
     _queue.clear();
+    for (final client in _inFlightClients.toList()) {
+      client.close();
+    }
+    _inFlightClients.clear();
     for (final end in _ends.values) {
       if (!end.isCompleted) end.complete();
     }
     _ends.clear();
     if (!_cut.isCompleted) _cut.complete();
     _cut = Completer<void>();
+    if (!_stops.isClosed) _stops.add(null);
     unawaited(_voice.stop());
   }
 
@@ -315,6 +324,7 @@ class CompanionSpeaker {
       return null;
     }
     final client = _client();
+    _inFlightClients.add(client);
     try {
       final audio = await fetchCompanionVoice(settings, text, client, deepseek: _deepseek);
       lastError = null;
@@ -323,6 +333,7 @@ class CompanionSpeaker {
       lastError = error.reason;
       return null;
     } finally {
+      _inFlightClients.remove(client);
       client.close();
     }
   }
@@ -495,6 +506,7 @@ class CompanionSpeaker {
   void dispose() {
     stop();
     unawaited(_native.cancel());
+    unawaited(_stops.close());
     unawaited(_events.close());
   }
 }

@@ -166,6 +166,18 @@ class FakeChatController extends ChatController {
   }
 
   @override
+  bool dismissFailed(PendingPrompt prompt) {
+    if (!prompt.failed) return false;
+    final next = [
+      for (final p in state.pending)
+        if (p.requestId != prompt.requestId) p,
+    ];
+    if (next.length == state.pending.length) return false;
+    state = state.copyWith(pending: next);
+    return true;
+  }
+
+  @override
   Future<bool> steerQueued(PendingPrompt prompt) async {
     steered.add(prompt.requestId);
     return true;

@@ -16,6 +16,7 @@ import '../../../state/android_features.dart';
 import '../../../state/artifact_files.dart';
 import '../../../state/artifacts.dart';
 import '../../common/app_sheet.dart';
+import '../../common/code_file_icon.dart';
 import '../../common/sheet_title_bar.dart';
 import '../../session/workspace_files.dart' show formatBytes;
 import '../../settings/settings_widgets.dart' show SettingsTile;
@@ -277,12 +278,12 @@ class _ArtifactTileState extends ConsumerState<ArtifactTile> {
         onTap: busy ? null : _tap,
         onLongPress: busy ? null : _menu,
         child: Padding(
-          // 右 6:⋯ 的 40 点按格里图标居中,字形右缘正好落在 16。
-          padding: EdgeInsets.fromLTRB(widget.dense ? 12 : 16, 8, 6, 8),
+          // 紧致精致排布:32 图标块 + 10.5 间距 + 右侧 34 操作热区。
+          padding: EdgeInsets.fromLTRB(widget.dense ? 12 : 14, 6.5, 6, 6.5),
           child: Row(
             children: [
               ArtifactThumb(sessionId: widget.sessionId, artifact: artifact),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10.5),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -293,12 +294,13 @@ class _ArtifactTileState extends ConsumerState<ArtifactTile> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        height: 1.3,
+                        fontSize: 13.2,
+                        height: 1.28,
                         fontWeight: FontWeight.w500,
                         color: colors.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1.5),
                     AnimatedSwitcher(
                       duration: AppMotion.of(context, AppMotion.quick),
                       layoutBuilder: (current, previous) =>
@@ -308,24 +310,27 @@ class _ArtifactTileState extends ConsumerState<ArtifactTile> {
                         key: ValueKey((_busy, _note, _failed)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: noteColor, height: 1.3)),
+                        style: AppType.tabular(
+                          theme.textTheme.bodySmall!.copyWith(fontSize: 11, color: noteColor, height: 1.25),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               SizedBox.square(
-                dimension: 40,
+                dimension: 34,
                 child: busy
                     ? Center(
                         child: SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, value: _progress),
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 1.8, value: _progress),
                         ),
                       )
                     : IconButton(
                         tooltip: l10n.chatMoreActions,
-                        iconSize: 20,
+                        iconSize: 18,
+                        padding: EdgeInsets.zero,
                         color: dsh.textTertiary,
                         icon: const Icon(AppIcons.more),
                         onPressed: _menu,
@@ -339,9 +344,10 @@ class _ArtifactTileState extends ConsumerState<ArtifactTile> {
   }
 }
 
-/// 40×40 的文件图标块;图片换成缩略图(取得到时)。
+/// 32×32 的精巧文件图标块:图片显示缩略图,代码文件显示专属语言矢量图标,
+/// 其余办公与媒体文件使用柔彩轻玻璃方徽章。
 class ArtifactThumb extends ConsumerWidget {
-  const ArtifactThumb({super.key, required this.sessionId, required this.artifact, this.size = 40});
+  const ArtifactThumb({super.key, required this.sessionId, required this.artifact, this.size = 32});
 
   final String sessionId;
   final Artifact artifact;
@@ -351,46 +357,55 @@ class ArtifactThumb extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    final radius = (size * 0.275).clamp(6.0, 10.0);
     final image = artifact.kind == ArtifactKind.image
         ? artifact.snapshotImage
               ? ref.watch(turnArtifactThumbnailProvider((sessionId, artifact.path, artifact.turn))).value
               : ref.watch(artifactThumbnailProvider((sessionId, artifact.path))).value
         : null;
-    final border = BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6), width: 0.5);
     if (image != null) {
+      final border = BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6), width: 0.5);
       return SizedBox.square(
         dimension: size,
         child: DecoratedBox(
           position: DecorationPosition.foreground,
-          decoration: ShapeDecoration(shape: Squircle.border(10, side: border)),
+          decoration: ShapeDecoration(shape: Squircle.border(radius, side: border)),
           child: Squircle.clip(
-            radius: 10,
+            radius: radius,
             child: Image(
               image: ResizeImage(image, width: (size * MediaQuery.devicePixelRatioOf(context)).round()),
               fit: BoxFit.cover,
               gaplessPlayback: true,
-              errorBuilder: (_, _, _) => _icon(context),
+              errorBuilder: (_, _, _) => _fallback(context, radius, dark),
             ),
           ),
         ),
       );
     }
+    return _fallback(context, radius, dark);
+  }
+
+  Widget _fallback(BuildContext context, double radius, bool dark) {
+    if (CodeFileIcon.maybe(nameOrPath: artifact.name, size: size, radius: radius) case final codeIcon?) {
+      return codeIcon;
+    }
+    final tint = artifactColor(context, artifact.kind);
     return SizedBox.square(
       dimension: size,
       child: DecoratedBox(
-        // 官方:图标底块浅色 50% 白、深色 5% 白,外加一圈细描边。
         decoration: ShapeDecoration(
-          color: Colors.white.withValues(alpha: dark ? 0.05 : 0.5),
-          shape: Squircle.border(10, side: border),
+          color: tint.withValues(alpha: dark ? 0.14 : 0.09),
+          shape: Squircle.border(
+            radius,
+            side: BorderSide(color: tint.withValues(alpha: dark ? 0.28 : 0.20), width: 0.5),
+          ),
         ),
-        child: _icon(context),
+        child: Center(
+          child: Icon(artifactIcon(artifact.kind), size: size * 0.52, color: tint),
+        ),
       ),
     );
   }
-
-  Widget _icon(BuildContext context) => Center(
-    child: Icon(artifactIcon(artifact.kind), size: size * 0.5, color: artifactColor(context, artifact.kind)),
-  );
 }
 
 IconData artifactIcon(ArtifactKind kind) => switch (kind) {

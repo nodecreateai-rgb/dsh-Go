@@ -11,7 +11,7 @@ const _pageAssetBytes = 128 * 1024 * 1024;
 const _audioBytes = 256 * 1024 * 1024;
 
 /// Whether this platform plays sound and video in the app (`dsh/media_video`).
-bool get _playsMedia => defaultTargetPlatform != TargetPlatform.iOS;
+bool get _playsMedia => true;
 
 // ── Web pages and SVG ───────────────────────────────────────────────────────
 

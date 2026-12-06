@@ -27,38 +27,39 @@ import 'empty_state.dart' show ChatSuggestion;
 /// `test/chat/empty_actions_test.dart`).
 abstract final class EmptyActions {
   /// Height at 1× text; grows with the text, equally for both tiers.
-  static const height = 36.0;
+  static const height = 32.0;
 
   /// Side padding of a pill, the same on both sides.
-  static const inset = 14.0;
+  static const inset = 12.0;
 
   /// Vertical padding (only matters once large text outgrows [height]).
-  static const padV = 6.0;
+  static const padV = 5.0;
 
-  static const iconSize = 16.0;
-  static const iconGap = 6.0;
+  static const iconSize = 14.5;
+  static const iconGap = 5.0;
 
-  /// Room a Rounded glyph leaves inside its box at [iconSize] (~1.3 at 16):
+  /// Room a Rounded glyph leaves inside its box at [iconSize]:
   /// the leading icon's side gets that much less padding so both sides read
   /// the same.
   static const leadingAir = 1.0;
 
-  /// A trailing chevron (`expand_more`, 18) carries ~4.5 of air on its side.
-  static const chevronSize = 18.0;
-  static const chevronAir = 4.0;
+  /// A trailing chevron carries air on its side.
+  static const chevronSize = 15.0;
+  static const chevronAir = 3.0;
 
   /// Between suggestion chips, across and down.
   static const gap = 8.0;
 
-  /// The one type style of both tiers (14 / 1.55): equal line heights keep
+  /// The one type style of both tiers: equal line heights keep
   /// the tiers equally tall at every text size.
-  static TextStyle? labelStyle(BuildContext context) => Theme.of(context).textTheme.bodyMedium;
+  static TextStyle? labelStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13, fontWeight: FontWeight.w500);
 }
 
-/// The quiet chip's fill: the filter capsules' unselected tone.
+/// The quiet chip's fill: crisp pure white card in light mode, sleek obsidian carbon in dark.
 Color quietChipFill(ThemeData theme) => theme.brightness == Brightness.dark
-    ? Colors.white.withValues(alpha: 0.07)
-    : theme.colorScheme.onSurface.withValues(alpha: 0.05);
+    ? const Color(0xFF151922)
+    : const Color(0xFFFFFFFF);
 
 /// Shared shell of both tiers: a stadium [Material] with an ink ripple and
 /// the 0.97 press, one row of content, [EmptyActions.height] tall.
@@ -69,12 +70,14 @@ class _Pill extends StatelessWidget {
     required this.padding,
     required this.child,
     required this.semanticsLabel,
+    this.side = BorderSide.none,
     this.onTapHint,
     this.enabled = true,
     this.expand = false,
   });
 
   final Color color;
+  final BorderSide side;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry padding;
   final Widget child;
@@ -88,6 +91,7 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tap = enabled ? onTap : null;
+    final shape = StadiumBorder(side: side);
     return Semantics(
       button: true,
       enabled: tap != null,
@@ -99,11 +103,11 @@ class _Pill extends StatelessWidget {
         enabled: tap != null,
         child: Material(
           color: color,
-          shape: const StadiumBorder(),
+          shape: shape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: tap,
-            customBorder: const StadiumBorder(),
+            customBorder: shape,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: EmptyActions.height),
               // Shrinks to the content, or (expand) fills the cell and
@@ -203,6 +207,7 @@ class QuietChip extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     return _Pill(
       color: quietChipFill(theme),
+      side: BorderSide(color: quietCardRim(theme), width: 0.5),
       onTap: onTap,
       enabled: enabled,
       expand: expand,
@@ -252,28 +257,27 @@ Color suggestionTintColor(BuildContext context, SuggestionTint tint) {
 
 /// Sizes of the suggestion cards (measured in `test/chat/empty_actions_test.dart`).
 abstract final class SuggestionCardMetrics {
-  /// Between cards, across and down.
-  static const gap = 10.0;
+  /// Between suggestion pills.
+  static const gap = 8.0;
 
   static const padH = 12.0;
-  static const padV = 12.0;
+  static const padV = 7.0;
 
-  /// The tinted square at the card's start, and the glyph in it.
-  static const badge = 34.0;
-  static const glyph = 18.0;
+  /// Petite icon scale inside each quiet suggestion pill.
+  static const badge = 20.0;
+  static const glyph = 13.5;
 
-  /// Badge → text.
-  static const badgeGap = 12.0;
+  /// Icon → title gap.
+  static const badgeGap = 6.0;
 
-  /// Below this a cell leaves the text too little room beside the badge, and
-  /// the cards go one per row instead.
-  static const minCell = 150.0;
+  /// Below this a cell leaves the text too little room, and the cards go one per row.
+  static const minCell = 144.0;
 }
 
-/// The hairline around a quiet card: the same weight as the chips' fill.
+/// The hairline around a quiet card: crisp separation on the Mist backdrop.
 Color quietCardRim(ThemeData theme) => theme.brightness == Brightness.dark
-    ? Colors.white.withValues(alpha: 0.08)
-    : theme.colorScheme.onSurface.withValues(alpha: 0.06);
+    ? Colors.white.withValues(alpha: 0.10)
+    : theme.colorScheme.onSurface.withValues(alpha: 0.08);
 
 /// One suggestion: a tinted glyph badge at the start, and beside it a short
 /// title over one line of what it will do, in a low quiet card. The whole
@@ -315,9 +319,9 @@ class SuggestionCard extends StatelessWidget {
       BorderSide(color: color, width: width),
     );
     final ShapeBorder shape = themeStyle.pack == null
-        ? AppShape.outlined(quietCardRim(theme), radius: AppShape.lg, width: 0.5)
+        ? AppShape.outlined(quietCardRim(theme), radius: AppShape.md, width: 0.5)
         : switch (cardVariant) {
-            ThemeSuggestionCardStyle.glass => themed(quietCardRim(theme), AppShape.lg, 0.5),
+            ThemeSuggestionCardStyle.glass => themed(quietCardRim(theme), AppShape.md, 0.5),
             ThemeSuggestionCardStyle.paper => themed(
               scheme.outlineVariant,
               AppShape.md,
@@ -347,6 +351,61 @@ class SuggestionCard extends StatelessWidget {
       _ => scheme.primary,
     };
     final tap = enabled ? onTap : null;
+    final dark = theme.brightness == Brightness.dark;
+    // Default minimalist studio: whisper-light single-line prompt pills instead of bulky boxes.
+    if (themeStyle.pack == null && cardVariant == ThemeSuggestionCardStyle.glass) {
+      final pillShape = StadiumBorder(
+        side: BorderSide(
+          color: dark ? Colors.white.withValues(alpha: 0.09) : scheme.onSurface.withValues(alpha: 0.085),
+          width: 0.5,
+        ),
+      );
+      return Semantics(
+        button: true,
+        enabled: tap != null,
+        label: detail == null ? suggestion.label : '${suggestion.label}, $detail',
+        onTap: tap,
+        excludeSemantics: true,
+        child: Pressable(
+          enabled: tap != null,
+          child: Material(
+            color: dark ? const Color(0xFF151923) : const Color(0xFFFFFFFF),
+            shape: pillShape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: tap,
+              customBorder: pillShape,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SuggestionCardMetrics.padH,
+                  vertical: SuggestionCardMetrics.padV,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(suggestion.icon, size: SuggestionCardMetrics.glyph, color: tint),
+                    const SizedBox(width: SuggestionCardMetrics.badgeGap),
+                    Flexible(
+                      child: Text(
+                        suggestion.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: -0.1,
+                          color: scheme.onSurface.withValues(alpha: 0.88),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       button: true,
       enabled: tap != null,
@@ -355,55 +414,90 @@ class SuggestionCard extends StatelessWidget {
       excludeSemantics: true,
       child: Pressable(
         enabled: tap != null,
-        child: Material(
-          color: cardFill,
-          shape: shape,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: tap,
-            customBorder: shape,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: SuggestionCardMetrics.padH,
-                vertical: SuggestionCardMetrics.padV,
-              ),
-              child: Row(
-                children: [
-                  DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: badgeFill,
-                      shape: const SquircleBorder(borderRadius: AppShape.radiusSm),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: cardFill,
+            shape: shape,
+            shadows: cardVariant == ThemeSuggestionCardStyle.glass
+                ? [
+                    BoxShadow(
+                      color: scheme.shadow.withValues(alpha: dark ? 0.22 : 0.045),
+                      blurRadius: 12,
+                      offset: const Offset(0, 3),
                     ),
-                    child: SizedBox.square(
-                      dimension: SuggestionCardMetrics.badge,
-                      child: Icon(suggestion.icon, size: SuggestionCardMetrics.glyph, color: iconColor),
+                    BoxShadow(
+                      color: scheme.shadow.withValues(alpha: dark ? 0.14 : 0.025),
+                      blurRadius: 1,
+                      offset: const Offset(0, 1),
                     ),
-                  ),
-                  const SizedBox(width: SuggestionCardMetrics.badgeGap),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  ]
+                : const [],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: tap,
+              customBorder: shape,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SuggestionCardMetrics.padH,
+                  vertical: SuggestionCardMetrics.padV,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          suggestion.label,
-                          maxLines: showDetail && detail != null ? 1 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurface),
-                        ),
-                        if (showDetail && detail != null) ...[
-                          const SizedBox(height: 1),
-                          Text(
-                            detail,
-                            maxLines: detailMaxLines,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+                        DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: badgeFill,
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(9.5)),
+                              side: cardVariant == ThemeSuggestionCardStyle.glass
+                                  ? BorderSide(color: tint.withValues(alpha: 0.22), width: 0.5)
+                                  : BorderSide.none,
+                            ),
                           ),
-                        ],
+                          child: SizedBox.square(
+                            dimension: SuggestionCardMetrics.badge,
+                            child: Icon(suggestion.icon, size: SuggestionCardMetrics.glyph, color: iconColor),
+                          ),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          Icons.north_east_rounded,
+                          size: 13.5,
+                          color: dsh.textTertiary.withValues(alpha: 0.7),
+                        ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: SuggestionCardMetrics.badgeGap),
+                    Text(
+                      suggestion.label,
+                      maxLines: showDetail && detail != null ? 1 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.15,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                    if (showDetail && detail != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        maxLines: detailMaxLines,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: dsh.textTertiary),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -437,6 +531,31 @@ class SuggestionCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (suggestions.isEmpty) return const SizedBox.shrink();
+    final themeStyle = DshThemeStyle.of(context);
+    // Default studio theme: calm centered wrap of petite prompt pills (zero visual bloat).
+    if (themeStyle.pack == null && themeStyle.components.suggestionCardStyle == ThemeSuggestionCardStyle.glass) {
+      return Wrap(
+        alignment: WrapAlignment.center,
+        spacing: SuggestionCardMetrics.gap,
+        runSpacing: SuggestionCardMetrics.gap,
+        children: [
+          for (var i = 0; i < suggestions.length; i++)
+            FadeSlideIn(
+              index: firstIndex + i,
+              child: AnimatedOpacity(
+                opacity: enabled ? 1 : 0.5,
+                duration: AppMotion.of(context, AppMotion.quick),
+                child: SuggestionCard(
+                  suggestion: suggestions[i],
+                  enabled: enabled,
+                  showDetail: false,
+                  onTap: () => onSuggestion(suggestions[i]),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = SuggestionCardMetrics.gap;
@@ -444,12 +563,8 @@ class SuggestionCards extends StatelessWidget {
         final minCell = preferGrid ? 128.0 : SuggestionCardMetrics.minCell;
         final cell = (constraints.maxWidth - gap) / 2;
         final columns = cell >= minCell ? 2 : 1;
-        // The room beside the badge; every detail on one line, or none.
-        final textWidth =
-            (columns == 2 ? cell : constraints.maxWidth) -
-            2 * SuggestionCardMetrics.padH -
-            SuggestionCardMetrics.badge -
-            SuggestionCardMetrics.badgeGap;
+        // Full inner width of the vertical Bento card.
+        final textWidth = (columns == 2 ? cell : constraints.maxWidth) - 2 * SuggestionCardMetrics.padH;
         final detailStyle = Theme.of(context).textTheme.bodySmall;
         bool fits(String text) {
           final painter = TextPainter(
@@ -611,6 +726,10 @@ class _TipLineState extends State<TipLine> {
     final tip = widget.tips[_index];
     final style = DefaultTextStyle.of(context).style
         .merge(theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary));
+    final tipShape = AppShape.outlined(quietCardRim(theme), radius: 12, width: 0.5);
+    final tipFill = theme.brightness == Brightness.dark
+        ? Colors.white.withValues(alpha: 0.045)
+        : Colors.white.withValues(alpha: 0.56);
     return Semantics(
       button: _many,
       label: l10n.viewTipLabel(tip),
@@ -618,39 +737,49 @@ class _TipLineState extends State<TipLine> {
       onTap: _many ? _next : null,
       excludeSemantics: true,
       child: Material(
-        type: MaterialType.transparency,
+        color: tipFill,
+        shape: tipShape,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: _many ? _next : null,
-          customBorder: const SquircleBorder(borderRadius: AppShape.radiusMd),
+          customBorder: tipShape,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  // Sit the bulb on the first line's centre.
-                  padding: const EdgeInsets.only(top: 1),
-                  child: Icon(AppIcons.tip, size: 16, color: dsh.warning),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: dsh.warning.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: SizedBox.square(
+                    dimension: 20,
+                    child: Icon(AppIcons.tip, size: 12.5, color: dsh.warning),
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => SizedBox(
-                      height: _tallestTip(context, constraints.maxWidth, style),
-                      child: AnimatedSwitcher(
-                        duration: AppMotion.of(context, AppMotion.slow),
-                        switchInCurve: AppMotion.enter,
-                        switchOutCurve: AppMotion.exit,
-                        layoutBuilder: (current, previous) =>
-                            Stack(alignment: AlignmentDirectional.topStart, children: [...previous, ?current]),
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(animation),
-                            child: child,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 1.5),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SizedBox(
+                        height: _tallestTip(context, constraints.maxWidth, style),
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.of(context, AppMotion.slow),
+                          switchInCurve: AppMotion.enter,
+                          switchOutCurve: AppMotion.exit,
+                          layoutBuilder: (current, previous) =>
+                              Stack(alignment: AlignmentDirectional.topStart, children: [...previous, ?current]),
+                          transitionBuilder: (child, animation) => FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(animation),
+                              child: child,
+                            ),
                           ),
+                          child: Text(tip, key: ValueKey(_index), style: style),
                         ),
-                        child: Text(tip, key: ValueKey(_index), style: style),
                       ),
                     ),
                   ),
@@ -658,8 +787,8 @@ class _TipLineState extends State<TipLine> {
                 if (_many) ...[
                   const SizedBox(width: 6),
                   Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Icon(AppIcons.disclosure, size: 14, color: dsh.textTertiary),
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Icon(AppIcons.disclosure, size: 13, color: dsh.textTertiary),
                   ),
                 ],
               ],
@@ -690,13 +819,17 @@ class SetupItem extends StatelessWidget {
   final VoidCallback onTap;
   final String? onTapHint;
 
-  static const height = 32.0;
+  static const height = 28.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final dark = theme.brightness == Brightness.dark;
+    final chipShape = RoundedSuperellipseBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(10)),
+      side: BorderSide(color: quietCardRim(theme), width: 0.5),
+    );
     return Semantics(
       button: true,
       label: semanticsLabel,
@@ -704,29 +837,35 @@ class SetupItem extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        type: MaterialType.transparency,
+        color: dark ? const Color(0xFF151922) : const Color(0xFFFFFFFF),
+        shape: chipShape,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          customBorder: const SquircleBorder(borderRadius: AppShape.radiusSm),
+          customBorder: chipShape,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: height),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 14, color: muted),
+                  Icon(icon, size: 13.5, color: theme.colorScheme.primary),
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 13, color: muted),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 2),
-                  Icon(AppIcons.expand, size: 14, color: dsh.textTertiary),
+                  const SizedBox(width: 2.5),
+                  Icon(AppIcons.expand, size: 13, color: dsh.textTertiary),
                 ],
               ),
             ),

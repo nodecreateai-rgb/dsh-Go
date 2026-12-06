@@ -1506,6 +1506,15 @@ class ChatController extends Notifier<ChatState> {
     }
   }
 
+  /// Discards a failed submission bubble without resending it (#2839).
+  bool dismissFailed(PendingPrompt prompt) {
+    final current = _pending.where((p) => p.requestId == prompt.requestId).firstOrNull;
+    if (current == null || !current.failed || current.failureSeq != prompt.failureSeq) return false;
+    _pending = List.unmodifiable(_pending.where((p) => p.requestId != current.requestId));
+    _publish();
+    return true;
+  }
+
   /// The watch this send was started against is gone (a new follow, another
   /// Host, a later stop): its answer can no longer be matched to the bubble.
   /// The optimistic bubble goes with it instead of waiting forever — a Host
@@ -2377,16 +2386,16 @@ class ChatController extends Notifier<ChatState> {
       state = state.copyWith(error: appL10n.stateChatNoEarlierHistory);
       return null;
     }
-    return _forkAt(cut, action: action, operation: operation);
+    return _forkAt(cut, action: action, operation: operation, bumpTitle: false);
   }
 
-  Future<ForkOutcome?> _forkAt(int cut, {String? action, _ChatOperation? operation}) async {
+  Future<ForkOutcome?> _forkAt(int cut, {String? action, _ChatOperation? operation, bool bumpTitle = true}) async {
     final client = operation?.client ?? _client;
     if (client == null) return null;
     final owner = operation ?? _ChatOperation(ref, client, _syncScope);
     if (!_currentOperation(owner)) return null;
     try {
-      final outcome = await client.forkAt(sessionId, cut, sourceTitle: state.title);
+      final outcome = await client.forkAt(sessionId, cut, sourceTitle: state.title, bumpTitle: bumpTitle);
       return _currentOperation(owner) ? outcome : null;
     } catch (e) {
       if (!_currentOperation(owner)) return null;

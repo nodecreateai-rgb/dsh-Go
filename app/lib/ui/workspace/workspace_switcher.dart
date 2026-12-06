@@ -31,7 +31,7 @@ class WorkspaceSwitcher extends ConsumerWidget {
 
   /// Row height; the label sits on the drawer's 20 text line, the pressed
   /// highlight on its 10 edge line.
-  static const height = 36.0;
+  static const height = 32.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,7 +42,10 @@ class WorkspaceSwitcher extends ConsumerWidget {
     if (!ready && retained == null) return const SizedBox(width: double.infinity);
     final selected = ref.watch(selectedWorkspaceProvider);
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final tertiary = DshColors.of(context).textTertiary;
+    final scoped = selected != null || retained?.scoped == true;
     final retainedLabel = retained?.workspaceLabel;
     final label = retainedLabel != null
         ? retainedLabel == 'default-workspace'
@@ -51,8 +54,15 @@ class WorkspaceSwitcher extends ConsumerWidget {
         : selected == null
         ? l10n.remoteWorkspaceAllChats
         : workspaceTitle(selected);
+    final badgeFill = scoped
+        ? scheme.primary.withValues(alpha: dark ? 0.18 : 0.10)
+        : (dark ? Colors.white.withValues(alpha: 0.08) : scheme.onSurface.withValues(alpha: 0.055));
+    final badgeBorder = scoped
+        ? scheme.primary.withValues(alpha: 0.22)
+        : (dark ? Colors.white.withValues(alpha: 0.10) : scheme.onSurface.withValues(alpha: 0.07));
+    final glyphColor = scoped ? scheme.primary : scheme.onSurfaceVariant;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+      padding: const EdgeInsets.fromLTRB(10, 2, 6, 0),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Semantics(
@@ -62,30 +72,38 @@ class WorkspaceSwitcher extends ConsumerWidget {
           excludeSemantics: true,
           child: InkWell(
             onTap: ready ? () => showWorkspaceSheet(context, onManage: onManage) : null,
-            customBorder: Squircle.border(AppShape.md),
+            customBorder: Squircle.border(9),
             child: SizedBox(
               height: height,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      selected == null && retained?.scoped != true ? AppIcons.conversations : AppIcons.workspace,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: badgeFill,
+                        shape: RoundedSuperellipseBorder(
+                          borderRadius: const BorderRadius.all(Radius.circular(6.5)),
+                          side: BorderSide(color: badgeBorder, width: 0.5),
+                        ),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 20,
+                        child: Icon(scoped ? AppIcons.workspace : AppIcons.folderOpen, size: 11.5, color: glyphColor),
+                      ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 7),
                     Flexible(
                       child: Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
+                        style: theme.textTheme.titleSmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
                       ),
                     ),
-                    const SizedBox(width: 2),
-                    Icon(AppIcons.expand, size: 18, color: tertiary),
+                    const SizedBox(width: 2.5),
+                    Icon(AppIcons.expand, size: 13.5, color: tertiary),
                   ],
                 ),
               ),
@@ -151,7 +169,7 @@ class WorkspaceSheet extends ConsumerWidget {
                 margin: margin,
                 children: [
                   _ChoiceRow(
-                    icon: AppIcons.conversations,
+                    icon: AppIcons.folderOpen,
                     title: l10n.remoteWorkspaceAllChats,
                     count: total,
                     selected: selected == null,

@@ -7,7 +7,19 @@ enum PhoneRunnerAppCatalog {
     if wanted.range(of: #"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$"#, options: .regularExpression) != nil {
       return wanted
     }
-    if ["设置", "系统设置", "settings", "system settings"].contains(wanted.lowercased()) { return "com.apple.Preferences" }
+    switch wanted.lowercased() {
+    case "设置", "系统设置", "settings", "system settings": return "com.apple.Preferences"
+    case "safari", "浏览器", "safari 浏览器": return "com.apple.mobilesafari"
+    case "照片", "相册", "photos": return "com.apple.mobileslideshow"
+    case "信息", "短信", "messages": return "com.apple.MobileSMS"
+    case "电话", "phone": return "com.apple.mobilephone"
+    case "相机", "camera": return "com.apple.camera"
+    case "app store", "应用商店": return "com.apple.AppStore"
+    case "时钟", "clock": return "com.apple.mobiletimer"
+    case "健康", "health": return "com.apple.Health"
+    case "钱包", "wallet": return "com.apple.Passbook"
+    default: break
+    }
     return apps.first { $0["name"]?.caseInsensitiveCompare(wanted) == .orderedSame }?["id"]
   }
 }

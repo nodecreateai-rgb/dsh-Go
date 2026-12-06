@@ -220,6 +220,8 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
         SettingsSection(
           children: [
             SettingsSwitchTile(
+              icon: AppIcons.notifications,
+              tinted: false,
               spot: Spots.notifyEnabled,
               subtitle: l10n.pluginsNotificationsAndBanners,
               value: on,
@@ -238,24 +240,32 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
           ),
           children: [
             SettingsSwitchTile(
+              icon: AppIcons.completed,
+              tinted: false,
               spot: Spots.notifyDone,
               subtitle: l10n.pluginsReplyPreview,
               value: prefs.done,
               onChanged: on ? (v) => unawaited(notifier.setDone(v)) : null,
             ),
             SettingsSwitchTile(
+              icon: AppIcons.error,
+              tinted: false,
               spot: Spots.notifyFailed,
               subtitle: l10n.pluginsErrorOrStoppedDescription,
               value: prefs.failed,
               onChanged: on ? (v) => unawaited(notifier.setFailed(v)) : null,
             ),
             SettingsSwitchTile(
+              icon: AppIcons.approval,
+              tinted: false,
               spot: Spots.notifyApproval,
               subtitle: l10n.pluginsApprovalDescription,
               value: prefs.approval,
               onChanged: on ? (v) => unawaited(notifier.setApproval(v)) : null,
             ),
             SettingsSwitchTile(
+              icon: AppIcons.question,
+              tinted: false,
               spot: Spots.notifyQuestion,
               subtitle: l10n.pluginsQuestionsDescription,
               value: prefs.question,

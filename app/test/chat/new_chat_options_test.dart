@@ -6,10 +6,11 @@
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/models_state.dart' show pendingModelProvider;
 import 'package:dsh_app/state/new_chat_modes.dart';
+import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/features_state.dart' show PermissionOption, PermissionState, agentPresetsProvider;
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/empty_actions.dart';
-import 'package:dsh_app/ui/chat/model_sheet.dart' show ModelChip;
+import 'package:dsh_app/ui/chat/model_sheet.dart' show ComposerModelPill;
 import 'package:dsh_app/ui/chat/new_chat_options.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -253,15 +254,15 @@ void main() {
     expect(harness.controllers['fresh']!.sent, ['你好']);
   });
 
-  testWidgets('the model is picked from the header before typing and goes with the first message', (tester) async {
+  testWidgets('the model is picked from the command dock before typing and goes with the first message', (tester) async {
     final host = _Host();
     final harness = ChatHarness(created: 'fresh', newChatCatalogs: true);
     await _pump(tester, harness, host);
-    // On a phone too: the new chat's header has room for the model chip.
-    expect(find.byType(ModelChip), findsOneWidget);
+    // On a phone the model selector sits cleanly inside the always-open command dock.
+    expect(find.byType(ComposerModelPill), findsOneWidget);
     expect(find.byKey(const ValueKey('new-chat-model')), findsNothing);
 
-    await tester.tap(find.byType(ModelChip));
+    await tester.tap(find.byType(ComposerModelPill));
     await pumpFrames(tester, 6);
     expect(find.text('选择模型'), findsOneWidget);
     await tester.tap(find.text('V41 Flash'));
@@ -269,10 +270,45 @@ void main() {
     expect(_container(tester).read(pendingModelProvider)?.model, 'deepseek-flash');
     await tester.tapAt(const Offset(20, 120)); // dismiss the sheet
     await pumpFrames(tester, 4);
-    expect(find.descendant(of: find.byType(ModelChip), matching: find.textContaining('V41 Flash')), findsOneWidget);
+    expect(find.descendant(of: find.byType(ComposerModelPill), matching: find.textContaining('V41 Flash')), findsOneWidget);
 
     await _send(tester, '你好');
     expect(harness.controllers['fresh']!.models.single.model, 'deepseek-flash');
+    expect(harness.controllers['fresh']!.sent, ['你好']);
+  });
+
+  testWidgets('local full-access default applies after preset and retries on failure before sending (#2960)', (
+    tester,
+  ) async {
+    final host = _Host()..failPermission = true;
+    final harness = ChatHarness(
+      created: 'fresh',
+      newChatCatalogs: true,
+      settings: const AppSettings(loaded: true, autoApproveCommands: true),
+    );
+    await _pump(tester, harness, host);
+    expect(find.text('完全权限'), findsOneWidget);
+    await _pick(tester, '标准模式', '极简模式');
+
+    await _send(tester, '你好');
+    expect(harness.controllers['fresh']?.sent ?? const <String>[], isEmpty, reason: 'holds until full-access confirms');
+    expect(host.calls('agentPresets/select'), [
+      {'agentId': 'fresh', 'agentPreset': 'minimal'},
+    ]);
+    expect(host.calls('commands/execute').map((a) => (a['agentId'], a['line'])), [
+      ('fresh', '/permission danger-full-access'),
+    ]);
+
+    host.failPermission = false;
+    await tester.pump(const Duration(seconds: 5));
+    await pumpFrames(tester, 4);
+    await tester.tap(find.byIcon(AppIcons.send));
+    await pumpFrames(tester, 8);
+    expect(host.calls('agentPresets/select'), hasLength(1));
+    expect(host.calls('commands/execute').map((a) => a['line']), [
+      '/permission danger-full-access',
+      '/permission danger-full-access',
+    ]);
     expect(harness.controllers['fresh']!.sent, ['你好']);
   });
 

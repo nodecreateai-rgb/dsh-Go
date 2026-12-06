@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../l10n/l10n.dart';
+import '../chat/voice/voice_bridge.dart';
 import '../common/empty_view.dart';
 import '../common/expand_reveal.dart';
 import '../shell/page_frame.dart';
@@ -663,13 +664,54 @@ class _WebViewPageState extends State<WebViewPage> {
   /// A new WebView for [WebViewPage.url].
   void _open() {
     _files.invalidate();
-    final controller = _controller = WebViewController();
+    late final WebViewController controller;
+    controller = _controller = WebViewController(
+      onPermissionRequest: widget.dshWeb ? (request) => unawaited(_onPermissionRequest(controller, request)) : null,
+    );
     _loading = true;
     _progress = 0;
     _error = null;
     _appliedInsets = null;
     _sidebarOpen = false;
     unawaited(_setUp(controller));
+  }
+
+  /// Allows embedded DSH Web pages on the host's own origin to use the
+  /// microphone once the OS runtime permission is granted (#2866).
+  Future<void> _onPermissionRequest(WebViewController controller, WebViewPermissionRequest request) async {
+    Future<void> deny() => request.deny().catchError((_) {});
+    if (!widget.dshWeb ||
+        !mounted ||
+        _gone ||
+        controller != _controller ||
+        request.types.isEmpty ||
+        !request.types.every((t) => t == WebViewPermissionResourceType.microphone)) {
+      await deny();
+      return;
+    }
+    final url = await controller.currentUrl().catchError((_) => null);
+    if (!mounted ||
+        _gone ||
+        controller != _controller ||
+        url == null ||
+        dshWebNavigation(widget.url, url, true) != DshWebNavigation.stay) {
+      await deny();
+      return;
+    }
+    final granted = await MethodChannelVoiceBridge()
+        .requestPermission()
+        .then((p) => p == VoicePermission.granted)
+        .catchError((_) => false);
+    if (!granted || !mounted || _gone || controller != _controller) {
+      await deny();
+      return;
+    }
+    final after = await controller.currentUrl().catchError((_) => null);
+    if (after == null || dshWebNavigation(widget.url, after, true) != DshWebNavigation.stay) {
+      await deny();
+      return;
+    }
+    await request.grant().catchError((_) {});
   }
 
   Future<void> _setUp(WebViewController controller) async {

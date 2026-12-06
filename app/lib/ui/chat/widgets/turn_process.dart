@@ -172,7 +172,8 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
     final open = _open;
     final stripImages = open ? const <ToolImageRef>[] : collectToolImageRefs(_toolsInRows(rows));
 
-    final header = StreamRowFrame(
+    final dsh = DshColors.of(context);
+    final headerRow = StreamRowFrame(
       onTap: _toggle,
       child: Row(
         children: [
@@ -185,7 +186,18 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
               onTap: _toggle,
               child: Row(
                 children: [
-                  StreamLead(child: Icon(AppIcons.completed, size: 18, color: DshColors.of(context).textTertiary)),
+                  StreamLead(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: dsh.success.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: SizedBox.square(
+                        dimension: 16,
+                        child: Icon(AppIcons.done, size: 10.5, color: dsh.success),
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: StreamRow.gap),
                   Expanded(
                     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: StreamRow.label(context)),
@@ -195,7 +207,7 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
             ),
           ),
           if (stripImages.isNotEmpty) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             ToolImageStrip(images: stripImages),
           ],
           const SizedBox(width: 4),
@@ -203,6 +215,7 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
         ],
       ),
     );
+    final header = StreamCardShell(active: open, radius: 10, child: headerRow);
 
     Widget body() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -243,25 +256,30 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        header,
-        if (_reveal.status != AnimationStatus.dismissed)
-          SizeTransition(
-            sizeFactor: _factor,
-            alignment: AlignmentDirectional.topCenter,
-            child: FadeTransition(
-              opacity: _fade,
-              child: Padding(
-                key: _body,
-                padding: const EdgeInsets.only(top: 4, bottom: 4),
-                child: StreamThread(child: body()),
+    // One unified Execution Panel wraps both header and timeline body (zero nested boxes).
+    return StreamCardShell(
+      active: open,
+      radius: 11,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          headerRow,
+          if (_reveal.status != AnimationStatus.dismissed)
+            SizeTransition(
+              sizeFactor: _factor,
+              alignment: AlignmentDirectional.topCenter,
+              child: FadeTransition(
+                opacity: _fade,
+                child: Padding(
+                  key: _body,
+                  padding: const EdgeInsets.only(top: 2, bottom: 6),
+                  child: StreamThread(child: body()),
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

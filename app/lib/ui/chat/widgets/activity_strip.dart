@@ -14,7 +14,9 @@ import '../../../state/android_features.dart';
 import '../../../state/chat_state.dart';
 import '../../../state/run_pulse.dart';
 import '../../common/fluid_bits.dart';
+import '../../common/smooth_size.dart';
 import '../../pets/pet_perch.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../activity_copy.dart';
 import '../run_info.dart';
@@ -150,6 +152,110 @@ class _ActivityStripSlotState extends ConsumerState<ActivityStripSlot> with Sing
 /// Outside a pet stage nothing ever stands on the strip.
 final _noPet = ValueNotifier<PerchKind?>(null);
 
+/// Top tray docked inside the unified Command Dock shell: displays [idleChild]
+/// (`ComposerContextBar`) at rest, and smoothly morphs into the integrated live
+/// [ActivityStrip] while the turn is running or compacting — zero floating gap,
+/// zero duplicate pills.
+class DockedActivityHeader extends ConsumerWidget {
+  const DockedActivityHeader({
+    super.key,
+    required this.sessionId,
+    this.idleChild,
+    this.onTap,
+    this.todoProgress = true,
+    this.riskChip,
+  });
+
+  final String? sessionId;
+  final Widget? idleChild;
+  final VoidCallback? onTap;
+  final bool todoProgress;
+  final Widget? riskChip;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = sessionId;
+    if (id == null) return idleChild ?? const SizedBox.shrink();
+    final activity = ref.watch(runActivityProvider(id));
+    final pulse = ref.watch(runPulseProvider(id));
+    final operatingSystem = ref.watch(operatingSystemProvider);
+    return ListenableBuilder(
+      listenable: pulse,
+      builder: (context, _) {
+        final compacting = pulse.compactingSince;
+        final shown = compacting != null ? compactionActivity(ref.read(chatProvider(id)), compacting) : activity;
+        final level = shown == null
+            ? 1
+            : shown.waiting || shown.kind == ActivityKind.stopping
+            ? 0
+            : pulse.level;
+        final Widget content;
+        if (shown != null) {
+          final theme = Theme.of(context);
+          final dsh = DshColors.of(context);
+          final dark = theme.brightness == Brightness.dark;
+          final accent = shown.waiting ? dsh.warning : theme.colorScheme.primary;
+          final strip = ActivityStrip(
+            activity: shown,
+            docked: true,
+            speedLevel: level,
+            tokensPerSecond: () => pulse.tokensPerSecond,
+            onTap: onTap,
+            todoProgress: todoProgress,
+            operatingSystem: operatingSystem,
+            showDisclosure: riskChip == null,
+          );
+          content = DecoratedBox(
+            key: const ValueKey('docked-activity'),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  accent.withValues(alpha: dark ? 0.14 : 0.08),
+                  accent.withValues(alpha: dark ? 0.04 : 0.02),
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.55, 1.0],
+              ),
+            ),
+            child: riskChip == null
+                ? strip
+                : Row(
+                    children: [
+                      Expanded(child: strip),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: riskChip!,
+                      ),
+                    ],
+                  ),
+          );
+        } else {
+          content = idleChild != null
+              ? KeyedSubtree(key: const ValueKey('docked-idle'), child: idleChild!)
+              : const SizedBox(key: ValueKey('docked-empty'), width: double.infinity);
+        }
+        return SmoothSize(
+          duration: AppMotion.of(context, AppMotion.quick),
+          curve: AppMotion.std,
+          alignment: Alignment.topLeft,
+          child: AnimatedSwitcher(
+            duration: AppMotion.of(context, AppMotion.quick),
+            switchInCurve: AppMotion.enter,
+            switchOutCurve: AppMotion.exit,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topLeft,
+              children: [...previous, ?current],
+            ),
+            child: content,
+          ),
+        );
+      },
+    );
+  }
+}
+
 class ActivityStrip extends StatefulWidget {
   const ActivityStrip({
     super.key,
@@ -161,6 +267,8 @@ class ActivityStrip extends StatefulWidget {
     this.todoProgress = true,
     this.whale = true,
     this.operatingSystem,
+    this.docked = false,
+    this.showDisclosure = true,
   });
 
   final RunActivity activity;
@@ -183,6 +291,14 @@ class ActivityStrip extends StatefulWidget {
 
   /// 当前运行平台(`operatingSystemProvider`),用于混入对应平台的专属技巧。
   final String? operatingSystem;
+
+  /// Embedded seamlessly inside the Command Dock's outer top tray instead of
+  /// floating as a detached glass stadium pill.
+  final bool docked;
+
+  /// Shows the quiet trailing disclosure chevron in [docked] mode when no
+  /// sibling risk chip occupies the right edge.
+  final bool showDisclosure;
 
   /// 长按后统计显示多久。
   static const statsFor = Duration(seconds: 4);
@@ -213,9 +329,69 @@ class _ActivityStripState extends State<ActivityStrip> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
     final a = widget.activity;
     final whale = widget.whaleColor ?? (a.waiting ? dsh.warning : whaleColorFor(theme.brightness));
+
+    if (widget.docked) {
+      final accent = a.waiting ? dsh.warning : colors.primary;
+      return Semantics(
+        button: widget.onTap != null,
+        label: '${a.title} ${a.detail}',
+        onTapHint: l10n.chatViewTurnTrace,
+        onTap: widget.onTap,
+        onLongPress: _showStats,
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: widget.onTap,
+            onLongPress: _showStats,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 35),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(12, 7, widget.showDisclosure ? 10 : 6, 6),
+                child: Row(
+                  children: [
+                    RepaintBoundary(
+                      child: _LiveBeacon(color: accent, speedLevel: widget.speedLevel, waiting: a.waiting),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: LiveElapsed(
+                        since: a.turnStart ?? a.since,
+                        skew: a.skew,
+                        builder: (context, elapsed) => _Line(
+                          activity: a,
+                          elapsed: elapsed,
+                          stats: _statsTimer == null ? null : _stats(a, widget.tokensPerSecond?.call() ?? 0),
+                          operatingSystem: widget.operatingSystem,
+                          docked: true,
+                        ),
+                      ),
+                    ),
+                    if (widget.todoProgress && a.todoTotal > 0) ...[
+                      Container(
+                        width: 0.5,
+                        height: 12,
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                        color: colors.outlineVariant.withValues(alpha: 0.65),
+                      ),
+                      TodoProgress(done: a.todoDone, total: a.todoTotal, barWidth: 24, showLabel: false),
+                    ],
+                    if (widget.onTap != null && widget.showDisclosure) ...[
+                      const SizedBox(width: 3),
+                      Icon(AppIcons.disclosure, size: 13.5, color: dsh.textTertiary.withValues(alpha: 0.78)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Semantics(
       button: widget.onTap != null,
@@ -302,14 +478,121 @@ class _ActivityStripState extends State<ActivityStrip> {
   }
 }
 
+/// Silky concentric living status beacon for the docked Command Dock header:
+/// a crisp 6.5dp core dot inside a softly breathing translucent pulse halo.
+class _LiveBeacon extends StatefulWidget {
+  const _LiveBeacon({required this.color, required this.speedLevel, required this.waiting});
+
+  final Color color;
+  final int speedLevel;
+  final bool waiting;
+
+  @override
+  State<_LiveBeacon> createState() => _LiveBeaconState();
+}
+
+class _LiveBeaconState extends State<_LiveBeacon> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: _period);
+
+  Duration get _period {
+    if (widget.waiting || widget.speedLevel <= 0) return const Duration(milliseconds: 2200);
+    return switch (widget.speedLevel) {
+      1 => const Duration(milliseconds: 1650),
+      2 => const Duration(milliseconds: 1350),
+      3 => const Duration(milliseconds: 1100),
+      _ => const Duration(milliseconds: 900),
+    };
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_LiveBeacon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.speedLevel != widget.speedLevel || oldWidget.waiting != widget.waiting) {
+      _pulse.duration = _period;
+      _sync();
+    }
+  }
+
+  void _sync() {
+    if (AppMotion.reduced(context)) {
+      _pulse.stop();
+      _pulse.value = 0;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color;
+    return SizedBox.square(
+      dimension: 15,
+      child: AnimatedBuilder(
+        animation: _pulse,
+        builder: (context, _) {
+          final t = Curves.easeOut.transform(_pulse.value);
+          final haloScale = 0.65 + 0.72 * t;
+          final haloOpacity = (1 - t) * 0.36;
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.scale(
+                scale: haloScale,
+                child: Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color.withValues(alpha: haloOpacity),
+                  ),
+                ),
+              ),
+              Container(
+                width: 6.5,
+                height: 6.5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color,
+                  boxShadow: [
+                    BoxShadow(color: color.withValues(alpha: 0.40), blurRadius: 4),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// 标题 + 第二段(工具目标 / 自述 / 文案 / 统计)+ 本轮用时。
 class _Line extends StatelessWidget {
-  const _Line({required this.activity, required this.elapsed, this.stats, this.operatingSystem});
+  const _Line({
+    required this.activity,
+    required this.elapsed,
+    this.stats,
+    this.operatingSystem,
+    this.docked = false,
+  });
 
   final RunActivity activity;
   final Duration? elapsed;
   final String? stats;
   final String? operatingSystem;
+  final bool docked;
 
   // Leave the transition unkeyed so AnimatedSwitcher assigns each fade its own key.
   // The same activity can return while an older copy is still fading out.
@@ -320,13 +603,14 @@ class _Line extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final a = activity;
 
-    // Three tiers: what (title, onSurface 600) › on what (detail, secondary)
+    // Three tiers: what (title, accent/onSurface 600) › on what (detail, secondary)
     // › colour (narration secondary, fun copy and the clock tertiary).
     final flavor = stats != null ? null : activityFlavor(a, runClock(), operatingSystem: operatingSystem);
     final secondary = colors.onSurfaceVariant;
-    final body = theme.textTheme.bodySmall?.copyWith(height: 1.3);
+    final body = theme.textTheme.bodySmall?.copyWith(fontSize: docked ? 11.8 : null, height: 1.3);
     final spans = <TextSpan>[
       if (stats != null)
         TextSpan(
@@ -338,7 +622,7 @@ class _Line extends StatelessWidget {
           TextSpan(
             text: a.detail,
             style: a.detailIsCode
-                ? AppType.mono(size: 12, color: secondary, height: 1.3)
+                ? AppType.mono(size: docked ? 11.5 : 12, color: secondary, height: 1.3)
                 : body?.copyWith(color: secondary),
           ),
         if (flavor != null)
@@ -353,11 +637,23 @@ class _Line extends StatelessWidget {
     final second = spans.map((s) => s.text).join();
 
     final titleStyle = theme.textTheme.labelMedium?.copyWith(
-      color: a.waiting ? dsh.warning : colors.onSurface,
+      fontSize: docked ? 12.0 : null,
+      fontWeight: FontWeight.w600,
+      letterSpacing: docked ? -0.1 : null,
+      color: a.waiting
+          ? dsh.warning
+          : docked
+          ? colors.primary
+          : colors.onSurface,
       height: 1.3,
     );
     final clockStyle = AppType.tabular(
-      theme.textTheme.labelSmall!.copyWith(fontSize: 12, color: a.waiting ? dsh.warning : dsh.textTertiary),
+      theme.textTheme.labelSmall!.copyWith(
+        fontSize: docked ? 10.8 : 11.5,
+        fontWeight: docked ? FontWeight.w500 : null,
+        color: a.waiting ? dsh.warning : dsh.textTertiary,
+        height: 1.2,
+      ),
     );
 
     return Row(
@@ -375,7 +671,7 @@ class _Line extends StatelessWidget {
               children: [
                 Text(a.title, style: titleStyle),
                 if (second.isNotEmpty) ...[
-                  const SizedBox(width: 6),
+                  SizedBox(width: docked ? 5 : 6),
                   Flexible(
                     child: Text.rich(
                       TextSpan(children: spans),
@@ -389,7 +685,24 @@ class _Line extends StatelessWidget {
             ),
           ),
         ),
-        if (elapsed != null) ...[const SizedBox(width: 8), Text(formatClock(elapsed!), style: clockStyle)],
+        if (elapsed != null) ...[
+          const SizedBox(width: 8),
+          if (docked)
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: a.waiting
+                    ? dsh.warning.withValues(alpha: dark ? 0.16 : 0.11)
+                    : colors.onSurface.withValues(alpha: dark ? 0.08 : 0.05),
+                shape: const StadiumBorder(),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2),
+                child: Text(formatClock(elapsed!), style: clockStyle),
+              ),
+            )
+          else
+            Text(formatClock(elapsed!), style: clockStyle),
+        ],
       ],
     );
   }

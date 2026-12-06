@@ -16,6 +16,7 @@ import '../../state/hosts_state.dart';
 import '../../state/settings_state.dart';
 import '../features/agent_presets_page.dart';
 import '../shell/page_frame.dart';
+import '../theme/app_icons.dart';
 import 'reply_prefs_page.dart';
 import 'settings_widgets.dart';
 
@@ -70,6 +71,8 @@ class PersonalizationPage extends ConsumerWidget {
             title: l10n.hubPersonalizationAboutYou,
             children: [
               SettingsTile(
+                icon: AppIcons.profile,
+                tinted: false,
                 spot: SettingsIndex.entry(SettingsPageId.replyPrefs),
                 subtitle: summary ?? l10n.commonNotSet,
                 onTap: () => _push(context, const ReplyPrefsPage()),
@@ -81,6 +84,8 @@ class PersonalizationPage extends ConsumerWidget {
             title: l10n.hubPersonalizationReplies,
             children: [
               SettingsSwitchTile(
+                icon: AppIcons.diagram,
+                tinted: false,
                 spot: Spots.visualReplies,
                 subtitle: l10n.hubSettingsVisualRepliesHint,
                 value: ref.watch(settingsProvider.select((s) => s.visualReplies)),
@@ -92,6 +97,8 @@ class PersonalizationPage extends ConsumerWidget {
           title: l10n.hubPersonalizationWorkStyle,
           children: [
             SettingsTile(
+              icon: AppIcons.configure,
+              tinted: false,
               spot: SettingsIndex.entry(SettingsPageId.agentPresets),
               onTap: () => _push(context, const AgentPresetsPage()),
             ),

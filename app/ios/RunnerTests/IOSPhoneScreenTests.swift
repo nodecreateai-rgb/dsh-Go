@@ -506,6 +506,12 @@ final class IOSPhoneScreenTests: XCTestCase {
     let keyboard = [text("Q W E R T Y U I O P", x: 0.05, y: 0.30, width: 0.9, height: 0.04),
       text("A S D F G H J K L", x: 0.05, y: 0.22, width: 0.9, height: 0.04)]
     XCTAssertTrue(IOSPhoneScreen.keyboardHint(keyboard))
+    let cjkNineKey = [
+      text("123", x: 0.02, y: 0.08, width: 0.14, height: 0.05),
+      text("空格", x: 0.35, y: 0.08, width: 0.30, height: 0.05),
+      text("发送", x: 0.80, y: 0.08, width: 0.18, height: 0.05),
+    ]
+    XCTAssertTrue(IOSPhoneScreen.keyboardHint(cjkNineKey))
     let pageText = [text("qwertyuiop", y: 0.8), text("asdfghjkl", y: 0.7)]
     XCTAssertFalse(IOSPhoneScreen.keyboardHint(pageText))
     XCTAssertFalse(IOSPhoneScreen.keyboardHint([text("Keyboard is available")]))
@@ -718,6 +724,33 @@ final class IOSPhoneScreenTests: XCTestCase {
       await expect(.invalid) {
         _ = try await self.compare(image, image, oldTexts: [], newTexts: [], target: point)
       }
+    }
+  }
+
+  func testOwnContinuedProcessingBannerSpinnerDoesNotInvalidateLowerTarget() async throws {
+    let before = try picture(width: 430, height: 1200) { context in
+      context.setFillColor(UIColor.black.cgColor)
+      context.fill(CGRect(x: 340, y: 50, width: 32, height: 32))
+    }
+    let after = try picture(width: 430, height: 1200) { context in
+      context.setFillColor(UIColor.white.cgColor)
+      context.fill(CGRect(x: 340, y: 50, width: 32, height: 32))
+    }
+    // Vision bounds are lower-left origin: y=0.92..0.96 -> top-left y=0.04..0.08.
+    let banner = text("DSH Go 正在运行", x: 0.2, y: 0.92, width: 0.4, height: 0.04)
+    let row = text("通用", x: 0.15, y: 0.35, width: 0.2, height: 0.04)
+    _ = try await compare(before, after, oldTexts: [banner, row], newTexts: [banner, row],
+      target: CGPoint(x: 0.25, y: 0.63))
+    // A target inside the top banner band is still refused.
+    await expect(.changed) {
+      _ = try await self.compare(before, after, oldTexts: [banner, row], newTexts: [banner, row],
+        target: CGPoint(x: 0.25, y: 0.08))
+    }
+    // Without DSH Go's own banner text, the same pixel diff below 6% is refused.
+    let unrelated = text("System Alert", x: 0.2, y: 0.92, width: 0.4, height: 0.04)
+    await expect(.changed) {
+      _ = try await self.compare(before, after, oldTexts: [unrelated, row], newTexts: [unrelated, row],
+        target: CGPoint(x: 0.25, y: 0.63))
     }
   }
 

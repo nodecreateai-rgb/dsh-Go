@@ -11,7 +11,6 @@ import '../../state/hosts_state.dart';
 import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
 import '../common/status_chip.dart';
-import '../companion/companion_page.dart';
 import '../onboarding/local_install.dart';
 import '../settings/settings_widgets.dart';
 import '../theme/app_icons.dart';
@@ -163,19 +162,8 @@ class HostSheet extends ConsumerWidget {
                 margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
                 children: [
                   SettingsTile(
-                    icon: AppIcons.pet,
-                    tinted: false,
-                    title: l10n.companionTitle,
-                    subtitle: l10n.companionEntrySubtitle,
-                    onTap: () {
-                      final navigator = Navigator.of(context);
-                      navigator.pop();
-                      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const CompanionPage(sections: true))));
-                    },
-                  ),
-                  SettingsTile(
                     icon: ssh.isEmpty && relayHosts.isEmpty ? AppIcons.add : AppIcons.configure,
-                    tinted: false,
+                    tint: 5,
                     title: ssh.isEmpty && relayHosts.isEmpty ? l10n.remoteConnectComputer : l10n.remoteManageHosts,
                     subtitle: ssh.isEmpty && relayHosts.isEmpty ? l10n.remoteConnectionMethods : null,
                     onTap: () {
@@ -213,7 +201,9 @@ class _HostRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     // Live state for 本机 and the active remote host; presence for relay
     // hosts; nothing for idle SSH hosts (connecting just to show a dot
     // would cost a login).
@@ -228,7 +218,7 @@ class _HostRow extends ConsumerWidget {
       inMutuallyExclusiveGroup: true,
       child: SettingsTile(
         icon: hostKindIcon(host.kind),
-        tinted: false,
+        tint: host.isLocal ? 0 : 6,
         title: title,
         subtitle: subtitle,
         onTap: onTap,
@@ -237,12 +227,32 @@ class _HostRow extends ConsumerWidget {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AnimatedStatusDot(tone: view.tone, size: 7),
-                  const SizedBox(width: 6),
-                  Text(view.label),
+                  AnimatedStatusDot(tone: view.tone, size: 6.5),
+                  const SizedBox(width: 5.5),
+                  Text(
+                    view.label,
+                    style: AppType.tabular(
+                      theme.textTheme.bodySmall!.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 ],
               ),
-        trailing: active ? Icon(AppIcons.selected, size: 20, color: scheme.primary) : const SizedBox(width: 20),
+        trailing: active
+            ? DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: scheme.primary.withValues(alpha: dark ? 0.22 : 0.12),
+                  shape: const CircleBorder(),
+                ),
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: Icon(AppIcons.selected, size: 13.5, color: scheme.primary),
+                ),
+              )
+            : const SizedBox.square(dimension: 20),
       ),
     );
   }

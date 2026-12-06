@@ -1,5 +1,6 @@
 import Foundation
 import Flutter
+import NetworkExtension
 import UIKit
 import UniformTypeIdentifiers
 import Darwin
@@ -7,11 +8,12 @@ import Darwin
 /// Setup-only channel. It is never registered as a model tool, and never returns
 /// pairing bytes, a Keychain value, an import URL, or a native launch credential.
 @MainActor
-final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocumentPickerDelegate {
+final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocumentPickerDelegate, @preconcurrency UIAdaptivePresentationControllerDelegate {
   static let shared = IOSPhoneLink()
   private let pairing = IOSPhonePairingStore.shared
   private let core = IOSPhoneCoreDevice.shared
   private let cache = IOSPhoneDDICache.shared
+  private let tunnel = IOSLocalTunnelManager.shared
   private let pairingReader = IOSPhonePairingFileReader()
   private let defaults = UserDefaults.standard
   private var methods: FlutterMethodChannel?
@@ -32,6 +34,9 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
   var enabled: Bool { defaults.bool(forKey: "dsh.ios.phone.link.enabled") }
   var isPreparing: Bool { operationID != nil }
   var xctestEnabled: Bool { defaults.bool(forKey: "dsh.ios.phone.xctest.enabled") }
+  /// Default false: once phone control + on-device link are enabled, AI operates continuously
+  /// without a redundant per-task confirmation sheet or 30-minute cutoff.
+  var confirmEachTask: Bool { defaults.bool(forKey: "dsh.ios.phone.consent.confirm-each-task") }
   var appRoutes: [String: String] { defaults.dictionary(forKey: "dsh.ios.phone.app-routes") as? [String: String] ?? [:] }
   private var foreground: Bool {
     UIApplication.shared.applicationState == .active && UIApplication.shared.isProtectedDataAvailable
@@ -40,6 +45,51 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
     FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("pairingFile.plist")
   }
   private var legacyPresent: Bool { legacy.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+
+  /// Finds any valid RPPairing file placed in Documents/ or Documents/Inbox/ (e.g. via Files or AirDrop)
+  /// so the user can import it in one tap without browsing folders. Never exposes the path or bytes.
+  private var detectedPairingURL: URL? {
+    guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+    let dirs = [docs.appendingPathComponent("Inbox", isDirectory: true), docs]
+    let fm = FileManager.default
+    for dir in dirs {
+      guard let urls = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+        options: [.skipsHiddenFiles]) else { continue }
+      for url in urls {
+        let name = url.lastPathComponent.lowercased()
+        guard name.hasSuffix(".plist") || name.hasSuffix(".mobiledevicepairing") else { continue }
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+          values.isRegularFile == true,
+          let size = values.fileSize, size > 0, size <= IOSPhonePairingRecord.maximumBytes,
+          let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+          (try? IOSPhonePairingRecord.normalized(data)) != nil else { continue }
+        return url
+      }
+    }
+    return nil
+  }
+
+  /// Accepts a pairing file opened via Files / AirDrop ("Open in DSH Go") and stages it into
+  /// Documents/Inbox so the phone-control setup offers one-tap import.
+  @discardableResult
+  func stageIncomingPairingURL(_ url: URL) -> Bool {
+    let lower = url.lastPathComponent.lowercased()
+    guard lower.hasSuffix(".plist") || lower.hasSuffix(".mobiledevicepairing") else { return false }
+    let accessed = url.startAccessingSecurityScopedResource()
+    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+    guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+      data.count <= IOSPhonePairingRecord.maximumBytes,
+      (try? IOSPhonePairingRecord.normalized(data)) != nil,
+      let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return false }
+    let inbox = docs.appendingPathComponent("Inbox", isDirectory: true)
+    try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+    let dest = inbox.appendingPathComponent("incoming-rppairing.plist")
+    do {
+      try data.write(to: dest, options: .atomic)
+      emit()
+      return true
+    } catch { return false }
+  }
 
   func register(messenger: FlutterBinaryMessenger, presenter: @escaping () -> UIViewController?) {
     methods?.setMethodCallHandler(nil)
@@ -57,7 +107,9 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
     events?.setStreamHandler(self)
     pairing.willChange = { [weak self] in self?.invalidate() }
     core.onStateChanged = { [weak self] in self?.emit() }
+    tunnel.onStateChanged = { [weak self] in self?.emit() }
     IOSPhoneClipboard.shared.onStateChanged = { [weak self] in self?.emit() }
+    Task { @MainActor [weak self] in await self?.tunnel.probe() }
     if !observing {
       observing = true
       NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground),
@@ -74,10 +126,18 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
       "schema": 1, "enabled": enabled, "buildAvailable": available,
       "defaultBackend": "coredevice", "xctestEnabled": xctestEnabled, "appRoutes": appRoutes,
       "pairing": pairing.status(), "legacyPairingNeedsMigration": legacyPresent,
+      "autoDetectedPairing": detectedPairingURL != nil,
+      "tunnel": tunnel.status(),
       "connection": core.state, "connected": core.isReady, "lastCheck": lastCheck,
       "ddiCache": cache.status(), "operationPending": operationID != nil, "progress": progress,
       "clipboard": IOSPhoneClipboard.shared.status(),
-      "consent": ["foregroundGrantMinutes": 30, "perCallRequired": false, "notificationTapApproves": false],
+      "consent": [
+        "foregroundGrantMinutes": 0,
+        "unlimited": true,
+        "confirmEachTask": confirmEachTask,
+        "perCallRequired": false,
+        "notificationTapApproves": false,
+      ],
     ]
   }
 
@@ -131,13 +191,17 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
       begin(reply) { [weak self] id in
         guard let self else { return ["ok": false, "code": "ERR_PHONE_CANCELLED"] }
         let allowed = await self.ask(title: "启用这台手机的开发者连接？",
-          message: "配对凭据可以连接本机开发者服务，用于读屏、触摸和输入。每个手机任务首次需要批准，授权最多 30 分钟；可随时暂停、关闭连接或清除凭据。",
+          message: "配对凭据可以连接本机开发者服务，用于读屏、触摸和输入。启用后 AI 可持续操控手机（无 30 分钟时长限制），无需每次任务再弹窗确认；密码、验证码和支付步骤仍交给你处理，可随时暂停、关闭连接或清除凭据。",
           choices: [("enable", "启用"), ("cancel", "取消")])
         guard allowed == "enable", self.current(id), self.foreground else { return self.answer(false, code: "ERR_PHONE_CANCELLED") }
         guard self.pairing.hasRecord, !self.legacyPresent else { return self.answer(false, code: "ERR_PHONE_PAIRING_REQUIRED") }
         self.invalidate(); self.defaults.set(true, forKey: "dsh.ios.phone.link.enabled")
         return self.answer(true)
       }
+    case "setConfirmEachTask":
+      guard let value = args["enabled"] as? Bool else { reply(answer(false, code: "ERR_PHONE_ARGUMENTS")); return }
+      defaults.set(value, forKey: "dsh.ios.phone.consent.confirm-each-task")
+      reply(answer(true)); emit()
     case "setXCTestEnabled":
       guard let value = args["enabled"] as? Bool else { reply(answer(false, code: "ERR_PHONE_ARGUMENTS")); return }
       if !value {
@@ -162,27 +226,65 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
       guard routes.count <= 512 else { reply(answer(false, code: "ERR_PHONE_ARGUMENTS")); return }
       invalidate(); defaults.set(routes, forKey: "dsh.ios.phone.app-routes")
       reply(answer(true)); emit()
-    case "importPairing", "migrateLegacyPairing":
+    case "importPairing", "migrateLegacyPairing", "autoImportPairing":
       guard !pairingReader.isBusy else { reply(answer(false, code: "ERR_PHONE_BUSY")); return }
       let migrate = call.method == "migrateLegacyPairing"
+      let autoImport = call.method == "autoImportPairing"
       begin(reply) { [weak self] id in
         guard let self else { return ["ok": false, "code": "ERR_PHONE_CANCELLED"] }
+        let autoURL = autoImport ? self.detectedPairingURL : nil
+        if autoImport && autoURL == nil { return self.answer(false, code: "ERR_PHONE_PAIRING_REQUIRED") }
         let selected = await self.ask(title: "怎样保存配对凭据？",
-          message: "记住：保存在本机钥匙串，不同步、不备份，需设置设备解锁密码；移除密码会使记录失效。仅本次：只放内存，退出 App 后清除。" + (migrate ? "迁移成功后会删除 App 文稿中的旧配对文件。" : "原始导入文件仍由你自行保管。"),
+          message: "记住：保存在本机钥匙串，不同步、不备份（无锁屏密码的设备也可保存）。仅本次：只放内存，退出 App 后清除。" + (migrate || autoImport ? "导入成功后会清理 App 文稿中的暂存配对文件。" : "原始导入文件仍由你自行保管。"),
           choices: [("device", "记住在这台手机上（推荐）"), ("session", "只用这一次"), ("cancel", "取消")])
         guard let selected, let storage = IOSPhonePairingStore.Storage(rawValue: selected), self.current(id), self.foreground else {
           return self.answer(false, code: "ERR_PHONE_CANCELLED")
         }
         let url: URL?
-        if migrate { url = self.legacyPresent ? self.legacy : nil } else { url = await self.pickPairing() }
+        if migrate { url = self.legacyPresent ? self.legacy : nil }
+        else if autoImport { url = autoURL }
+        else { url = await self.pickPairing() }
         guard let url, self.current(id), self.foreground else { return self.answer(false, code: "ERR_PHONE_CANCELLED") }
         do {
-          let record = try await self.pairingReader.read(url, scoped: !migrate, ownerID: id)
+          let record = try await self.pairingReader.read(url, scoped: false, removeAfterRead: !migrate && !autoImport, ownerID: id)
           guard self.current(id), self.foreground else { return self.answer(false, code: "ERR_PHONE_CANCELLED") }
           try self.pairing.replace(record, storage: storage)
           if migrate { try self.removeLegacy() }
+          if autoImport { _ = unlink(url.path) }
           return self.answer(true)
         } catch { return self.answer(false, code: self.safeCode(error)) }
+      }
+    case "tunnelAction":
+      guard let action = args["action"] as? String else { reply(answer(false, code: "ERR_PHONE_ARGUMENTS")); return }
+      let allowReplaceExternal = args["allowReplaceExternal"] as? Bool == true
+      Task { @MainActor [weak self] in
+        guard let self else { reply(["ok": false, "code": "ERR_PHONE_CANCELLED"]); return }
+        switch action {
+        case "probe":
+          await self.tunnel.probe()
+          reply(self.answer(true))
+        case "start":
+          let code = await self.tunnel.startBuiltin(allowReplaceExternal: allowReplaceExternal)
+          reply(self.answer(code == "OK", code: code))
+        case "stop":
+          await self.tunnel.stopBuiltin()
+          reply(self.answer(true))
+        case "openExternal":
+          let ok = await self.tunnel.openExternalApp()
+          reply(self.answer(ok, code: ok ? "OK" : "ERR_PHONE_TUNNEL_APP_MISSING"))
+        default:
+          reply(self.answer(false, code: "ERR_PHONE_ARGUMENTS"))
+        }
+      }
+    case "openDeveloperModeSettings":
+      guard foreground, let url = URL(string: UIApplication.openSettingsURLString) else {
+        reply(answer(false, code: "ERR_PHONE_FOREGROUND_REQUIRED")); return
+      }
+      UIApplication.shared.open(url, options: [:]) { [weak self] ok in
+        Task { @MainActor in
+          guard let self else { reply(["ok": ok, "code": ok ? "OK" : "ERR_PHONE_CONFIGURATION"]); return }
+          reply(self.answer(ok, code: ok ? "OK" : "ERR_PHONE_CONFIGURATION"))
+        }
       }
     case "checkConnection", "mountDDI":
       let mount = call.method == "mountDDI"
@@ -262,6 +364,7 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
     generation = UUID(); lastCheck = [:]
     core.stop(); IOSPhoneSelfRunner.shared.stop()
     IOSPhoneControl.shared.revokePhoneTask()
+    Task { @MainActor in await tunnel.releaseOnDemandIfNeeded() }
   }
 
   private func ask(title: String, message: String, choices: [(String, String)]) async -> String? {
@@ -269,12 +372,16 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
     return await withCheckedContinuation { continuation in
       let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
       for (id, label) in choices {
-        alert.addAction(UIAlertAction(title: label, style: id == "cancel" ? .cancel : .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: label, style: id == "cancel" ? .cancel : .default) { [weak self, weak alert, weak host] _ in
           guard let self, self.modal === alert else { return }
           let callback = self.choice; self.choice = nil; self.modal = nil
-          // The following step may present Files. Wait until this alert is
-          // actually gone instead of presenting from a dismissing controller.
-          alert?.dismiss(animated: true) { callback?.resume(returning: id) }
+          if let coordinator = host?.transitionCoordinator {
+            coordinator.animate(alongsideTransition: nil) { _ in callback?.resume(returning: id) }
+          } else if alert?.presentingViewController != nil {
+            alert?.dismiss(animated: false) { callback?.resume(returning: id) }
+          } else {
+            DispatchQueue.main.async { callback?.resume(returning: id) }
+          }
         })
       }
       choice = continuation; modal = alert
@@ -285,8 +392,9 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
   private func pickPairing() async -> URL? {
     guard foreground, let host = presenter(), host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return nil }
     return await withCheckedContinuation { continuation in
-      let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.propertyList, .data], asCopy: false)
+      let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.propertyList, .data, .item], asCopy: true)
       picker.allowsMultipleSelection = false; picker.delegate = self
+      picker.presentationController?.delegate = self
       pickedFile = continuation; modal = picker
       host.present(picker, animated: true)
     }
@@ -299,6 +407,11 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
   }
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     guard modal === controller else { return }
+    let callback = pickedFile; pickedFile = nil; modal = nil
+    callback?.resume(returning: nil)
+  }
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    guard modal === presentationController.presentedViewController else { return }
     let callback = pickedFile; pickedFile = nil; modal = nil
     callback?.resume(returning: nil)
   }
@@ -354,7 +467,7 @@ private final class IOSPhonePairingFileReader {
   private var active: Read?
   var isBusy: Bool { active != nil }
 
-  func read(_ url: URL, scoped: Bool, ownerID: UUID) async throws -> Data {
+  func read(_ url: URL, scoped: Bool, removeAfterRead: Bool = false, ownerID: UUID) async throws -> Data {
     guard !Task.isCancelled else { throw IOSPhonePairingReadError.cancelled }
     guard active == nil else { throw IOSPhonePairingReadError.busy }
     let pending = Read(ownerID: ownerID)
@@ -368,7 +481,7 @@ private final class IOSPhonePairingFileReader {
         }
         pending.continuation = continuation
         queue.async { [self, pending] in
-          let result = Result { try Self.readOnWorker(url, scoped: scoped) }
+          let result = Result { try Self.readOnWorker(url, scoped: scoped, removeAfterRead: removeAfterRead) }
           Task { @MainActor in self.finished(pending, result: result) }
         }
       }
@@ -407,9 +520,12 @@ private final class IOSPhonePairingFileReader {
     continuation?.resume(with: result)
   }
 
-  nonisolated private static func readOnWorker(_ url: URL, scoped: Bool) throws -> Data {
+  nonisolated private static func readOnWorker(_ url: URL, scoped: Bool, removeAfterRead: Bool) throws -> Data {
     let accessed = scoped && url.startAccessingSecurityScopedResource()
-    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+    defer {
+      if accessed { url.stopAccessingSecurityScopedResource() }
+      if removeAfterRead { _ = unlink(url.path) }
+    }
     var coordinationError: NSError?
     var result: Result<Data, Error> = .failure(IOSPhonePairingError.invalid)
     // A new coordinator is created and used only on this worker invocation.
@@ -431,5 +547,181 @@ private final class IOSPhonePairingFileReader {
     }
     guard coordinationError == nil else { throw IOSPhonePairingError.invalid }
     return try result.get()
+  }
+}
+
+/// Manages embedded LocalDevTunnel (when signed with NetworkExtension) and graceful coexistence
+/// with the user's active proxy/VPN (Shadowrocket, Clash, Surge, Quantumult X, WireGuard, etc.).
+@MainActor
+final class IOSLocalTunnelManager {
+  static let shared = IOSLocalTunnelManager()
+  var onStateChanged: (() -> Void)?
+
+  private var loopbackReachable = false
+  private var externalVpnActive = false
+  private var builtinActive = false
+  private var onDemandManaged = false
+
+  private var extensionBundleID: String {
+    (Bundle.main.bundleIdentifier ?? "io.github.ccch1mneyyy.dshgo") + ".LocalDevTunnel"
+  }
+
+  /// True only when this build actually embeds the signed LocalDevTunnel.appex PlugIn.
+  var builtinAvailable: Bool {
+    guard let plugins = Bundle.main.builtInPlugInsURL else { return false }
+    return FileManager.default.fileExists(atPath: plugins.appendingPathComponent("LocalDevTunnel.appex").path)
+  }
+
+  func status() -> [String: Any] {
+    let available = builtinAvailable
+    let state: String
+    if loopbackReachable {
+      state = "ready"
+    } else if externalVpnActive {
+      state = "conflict"
+    } else if available {
+      state = "stopped"
+    } else {
+      state = "external_required"
+    }
+    return [
+      "state": state,
+      "builtinAvailable": available,
+      "loopbackReachable": loopbackReachable,
+      "externalVpnActive": externalVpnActive,
+      "builtinActive": builtinActive,
+      "onDemandManaged": onDemandManaged,
+    ]
+  }
+
+  /// Non-invasive probe: never prompts for VPN permission or alters any active user VPN.
+  func probe() async {
+    let snapshot = await Task.detached(priority: .utility) { Self.inspectInterfacesAndLoopback() }.value
+    loopbackReachable = snapshot.loopbackReachable
+    externalVpnActive = snapshot.externalVpnActive
+    if builtinAvailable {
+      builtinActive = await Self.isBuiltinConnected(bundleID: extensionBundleID)
+    } else {
+      builtinActive = false
+    }
+    onStateChanged?()
+  }
+
+  /// Starts the embedded LocalDevTunnel. Never kicks an active user VPN unless allowReplaceExternal is true.
+  func startBuiltin(allowReplaceExternal: Bool) async -> String {
+    await probe()
+    if loopbackReachable { return "OK" }
+    if externalVpnActive && !allowReplaceExternal { return "ERR_PHONE_VPN_CONFLICT" }
+    guard builtinAvailable else { return "ERR_PHONE_TUNNEL_UNAVAILABLE" }
+    do {
+      let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+      let manager = managers.first { ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == extensionBundleID }
+        ?? NETunnelProviderManager()
+      let proto = (manager.protocolConfiguration as? NETunnelProviderProtocol) ?? NETunnelProviderProtocol()
+      proto.providerBundleIdentifier = extensionBundleID
+      proto.serverAddress = "10.7.0.1"
+      proto.includeAllNetworks = false
+      proto.excludeLocalNetworks = true
+      manager.protocolConfiguration = proto
+      manager.localizedDescription = "DSH Go LocalDevTunnel"
+      manager.isEnabled = true
+      try await manager.saveToPreferences()
+      try await manager.loadFromPreferences()
+      try manager.connection.startVPNTunnel()
+      onDemandManaged = allowReplaceExternal
+      try? await Task.sleep(nanoseconds: 600_000_000)
+      await probe()
+      return loopbackReachable || builtinActive ? "OK" : "ERR_PHONE_TUNNEL"
+    } catch {
+      await probe()
+      return "ERR_PHONE_TUNNEL"
+    }
+  }
+
+  func stopBuiltin() async {
+    onDemandManaged = false
+    guard builtinAvailable else { await probe(); return }
+    if let managers = try? await NETunnelProviderManager.loadAllFromPreferences() {
+      for manager in managers where (manager.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == extensionBundleID {
+        manager.connection.stopVPNTunnel()
+      }
+    }
+    try? await Task.sleep(nanoseconds: 300_000_000)
+    await probe()
+  }
+
+  func releaseOnDemandIfNeeded() async {
+    guard onDemandManaged else { return }
+    await stopBuiltin()
+  }
+
+  func openExternalApp() async -> Bool {
+    guard let url = URL(string: "localdevvpn://"), UIApplication.shared.canOpenURL(url) else { return false }
+    return await withCheckedContinuation { continuation in
+      UIApplication.shared.open(url, options: [:]) { ok in continuation.resume(returning: ok) }
+    }
+  }
+
+  private static func isBuiltinConnected(bundleID: String) async -> Bool {
+    guard let managers = try? await NETunnelProviderManager.loadAllFromPreferences() else { return false }
+    return managers.contains {
+      ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == bundleID
+        && ($0.connection.status == .connected || $0.connection.status == .connecting)
+    }
+  }
+
+  /// Checks BSD network interfaces for (a) 10.7.0.0/10.7.0.1 local dev tunnel or live TCP loopback,
+  /// and (b) any other active IPv4 utun/ipsec/ppp VPN interface (Clash, Shadowrocket, Surge, WireGuard, etc.).
+  nonisolated private static func inspectInterfacesAndLoopback() -> (loopbackReachable: Bool, externalVpnActive: Bool) {
+    var hasLocalDevInterface = false
+    var hasOtherVpn = false
+    var ptr: UnsafeMutablePointer<ifaddrs>?
+    if getifaddrs(&ptr) == 0, let head = ptr {
+      defer { freeifaddrs(head) }
+      var cursor: UnsafeMutablePointer<ifaddrs>? = head
+      while let current = cursor {
+        defer { cursor = current.pointee.ifa_next }
+        let flags = Int32(current.pointee.ifa_flags)
+        guard (flags & IFF_UP) != 0, (flags & IFF_RUNNING) != 0,
+          let addr = current.pointee.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) else { continue }
+        let name = String(cString: current.pointee.ifa_name)
+        guard name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp") else { continue }
+        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count),
+          nil, 0, NI_NUMERICHOST) == 0 else { continue }
+        let ip = String(cString: host)
+        if ip == "10.7.0.0" || ip == "10.7.0.1" {
+          hasLocalDevInterface = true
+        } else if !ip.hasPrefix("127.") && !ip.hasPrefix("169.254.") {
+          hasOtherVpn = true
+        }
+      }
+    }
+    let reachable = hasLocalDevInterface || canConnectTCP(host: "10.7.0.1", port: 49152) || canConnectTCP(host: "10.7.0.1", port: 62078)
+    return (reachable, hasOtherVpn)
+  }
+
+  nonisolated private static func canConnectTCP(host: String, port: UInt16) -> Bool {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    guard fd >= 0 else { return false }
+    defer { close(fd) }
+    var flags = fcntl(fd, F_GETFL, 0)
+    if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
+    var addr = sockaddr_in()
+    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_port = port.bigEndian
+    guard inet_pton(AF_INET, host, &addr.sin_addr) == 1 else { return false }
+    let rc = withUnsafePointer(to: &addr) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+    }
+    if rc == 0 { return true }
+    guard errno == EINPROGRESS else { return false }
+    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+    guard poll(&pfd, 1, 300) > 0 else { return false }
+    var soErr: Int32 = 0
+    var len = socklen_t(MemoryLayout<Int32>.size)
+    guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &len) == 0 else { return false }
+    return soErr == 0
   }
 }

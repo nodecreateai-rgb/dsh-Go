@@ -27,7 +27,7 @@ class SearchCapsule extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
-  static const slot = 44.0;
+  static const slot = 38.0;
 
   /// What the text field leaves between the glass's slot and the text.
   static const textGap = 4.0;
@@ -36,7 +36,7 @@ class SearchCapsule extends StatelessWidget {
   static double heightOf(BuildContext context) {
     final style = Theme.of(context).textTheme.bodyMedium!;
     final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * (style.height ?? 1.4);
-    return math.max(slot, line + 22);
+    return math.max(slot, line + 16);
   }
 
   /// The capsule's fill.
@@ -44,7 +44,15 @@ class SearchCapsule extends StatelessWidget {
     final theme = Theme.of(context);
     return theme.brightness == Brightness.dark
         ? Colors.white.withValues(alpha: 0.07)
-        : theme.colorScheme.onSurface.withValues(alpha: 0.05);
+        : Colors.white.withValues(alpha: 0.76);
+  }
+
+  /// Subtle hairline rim around the search capsule.
+  static Color rimOf(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark
+        ? Colors.white.withValues(alpha: 0.10)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.08);
   }
 
   @override
@@ -55,9 +63,9 @@ class SearchCapsule extends StatelessWidget {
     final style = theme.textTheme.bodyMedium!;
     // Taller only when a large system text size needs it.
     final height = heightOf(context);
-    const capsule = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(999)),
-      borderSide: BorderSide.none,
+    final capsule = OutlineInputBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(11)),
+      borderSide: BorderSide(color: rimOf(context), width: 0.5),
     );
     return SizedBox(
       height: height,
@@ -76,7 +84,7 @@ class SearchCapsule extends StatelessWidget {
           hintText: hint,
           hintStyle: style.copyWith(color: dsh.textTertiary),
           contentPadding: EdgeInsets.zero,
-          prefixIcon: Icon(AppIcons.search, size: 20, color: dsh.textTertiary),
+          prefixIcon: Icon(AppIcons.search, size: 15.5, color: dsh.textTertiary),
           prefixIconConstraints: BoxConstraints.tightFor(width: slot, height: height),
           suffixIcon: ValueListenableBuilder<TextEditingValue>(
             valueListenable: controller,
@@ -101,7 +109,7 @@ class SearchCapsule extends StatelessWidget {
                         child: SizedBox(
                           width: slot,
                           height: height,
-                          child: Icon(AppIcons.clear, size: 18, color: dsh.textTertiary),
+                          child: Icon(AppIcons.clear, size: 16, color: dsh.textTertiary),
                         ),
                       ),
                     ),
@@ -137,13 +145,19 @@ class SearchCapsuleButton extends StatelessWidget {
       child: ExcludeSemantics(
         child: Container(
           height: height,
-          decoration: ShapeDecoration(color: SearchCapsule.fillOf(context), shape: const StadiumBorder()),
+          decoration: ShapeDecoration(
+            color: SearchCapsule.fillOf(context),
+            shape: RoundedSuperellipseBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(11)),
+              side: BorderSide(color: SearchCapsule.rimOf(context), width: 0.5),
+            ),
+          ),
           child: Row(
             children: [
               SizedBox(
                 width: SearchCapsule.slot,
                 height: height,
-                child: Icon(AppIcons.search, size: 20, color: dsh.textTertiary),
+                child: Icon(AppIcons.search, size: 15.5, color: dsh.textTertiary),
               ),
               // The field's own gap between its glass and the text.
               const SizedBox(width: SearchCapsule.textGap),

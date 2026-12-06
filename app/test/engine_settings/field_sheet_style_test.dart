@@ -4,6 +4,7 @@
 
 import 'package:dsh_app/ui/common/app_sheet.dart';
 import 'package:dsh_app/ui/common/sheet_title_bar.dart';
+import 'package:dsh_app/ui/engine_settings/field_sheets.dart' show SheetActions;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +44,7 @@ void main() {
       final scenes = {for (final scene in formCatalogScenes) scene.name: scene};
       await pumpCatalogScene(tester, scenes['text']!, brightness: Brightness.light, scale: scale);
       final reference = measure(tester);
-      expect(reference.doneHeight, 48);
+      expect(reference.doneHeight, SheetActions.height);
       for (final name in ['bits', 'tuple', 'toggles', 'data', 'password']) {
         // A fresh tree: the last scene's sheet must not stay on its route.
         await tester.pumpWidget(const SizedBox());

@@ -12,7 +12,6 @@ import 'package:dsh_app/ui/common/app_sheet.dart';
 import 'package:dsh_app/ui/onboarding/onboarding_scaffold.dart';
 import 'package:dsh_app/ui/onboarding/runtime_setup_page.dart';
 import 'package:dsh_app/ui/shell/brand_mark.dart';
-import 'package:dsh_app/ui/shell/drawer/drawer_filter_bar.dart';
 import 'package:dsh_app/ui/shell/home_shell.dart';
 import 'package:dsh_app/ui/shell/page_frame.dart';
 import 'package:dsh_app/ui/shell/session_search_page.dart';
@@ -56,25 +55,20 @@ void main() {
       final drawer = tester.getRect(find.byType(SessionsDrawer));
       final lockup = tester.getRect(find.byType(BrandLockup));
       final newChat = tester.getRect(find.byType(NewChatButton));
-      final search = tester.getRect(
-        find.descendant(of: find.byType(SessionSearchBar), matching: find.byType(GlassSurface)),
-      );
+      final search = tester.getRect(find.byType(SessionSearchBar));
       final tile = tester.getRect(find.byType(SessionTile).first);
       final title = tester.getRect(find.text('修复登录按钮重复提交'));
 
-      expect(lockup.left - drawer.left, _near(20));
+      expect(lockup.left - drawer.left, _near(16));
       expect(title.left - drawer.left, _near(20));
       expect(tile.left - drawer.left, _near(10));
       expect(drawer.right - tile.right, _near(10));
-      expect(search.left - drawer.left, _near(10));
-      // With no workspace row the list's options key ends the search row on the 10 line.
-      final options = find.descendant(of: find.byType(SessionSearchBar), matching: find.byType(DrawerViewButton));
-      final searchRowEnd = options.evaluate().isEmpty ? search.right : tester.getRect(options).right;
-      expect(drawer.right - searchRowEnd, _near(10));
+      expect(search.left - drawer.left, _near(0));
+      expect(drawer.right - search.right, _near(0));
       expect(drawer.right - newChat.right, _near(10));
       // The pill and the lockup share a centre line.
       expect(newChat.center.dy, _near(lockup.center.dy));
-      expect(newChat.height, _near(36));
+      expect(newChat.height, _near(30));
       // The lockup itself: glyph centred on the word's cap height, sized and spaced by it.
       await expectBrandLockup(tester, find.byType(BrandLockup));
     });
@@ -89,12 +83,12 @@ void main() {
       final features = tester.getRect(find.descendant(of: bar, matching: find.byTooltip('全部功能')));
       final settings = tester.getRect(find.descendant(of: bar, matching: find.byTooltip('设置')));
 
-      expect(avatar.left - drawer.left, _near(20));
+      expect(avatar.left - drawer.left, _near(14));
       expect(features.size, settings.size);
-      expect(features.width, _near(44));
-      expect(features.height, _near(44));
+      expect(features.width, _near(34));
+      expect(features.height, _near(34));
       expect(drawer.right - settings.right, _near(10));
-      expect(settings.left - features.right, _near(8));
+      expect(settings.left - features.right, _near(2));
       // One centre line through the avatar and both buttons.
       expect(features.center.dy, _near(avatar.center.dy));
       expect(settings.center.dy, _near(avatar.center.dy));

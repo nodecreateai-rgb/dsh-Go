@@ -26,7 +26,7 @@ ControlCloseClassification classifyControlClose(int? code, String? reason) {
   return ControlCloseClassification(
     serverShutdown: shutdown,
     heartbeatTimeout: heartbeat,
-    retryable: shutdown || heartbeat || const [1000, 1001, 1006, 1011, 1012, 1013].contains(code ?? 1006),
+    retryable: shutdown || heartbeat || const [1000, 1001, 1002, 1006, 1011, 1012, 1013].contains(code ?? 1006),
     replaced: code == 4003,
   );
 }

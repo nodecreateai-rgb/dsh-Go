@@ -416,7 +416,17 @@ final class IOSPhoneScreen {
     guard count >= 100_000, count <= PhoneScreenLimits.pixelCount,
       pixels.count == count * 4, reference.pixels.count == pixels.count else { return false }
     if reference.requiresTextInput && reference.target == nil { return false }
-    guard stableText(reference.texts, texts, width: width, height: height) else { return false }
+    let excludeSystemBands = height > width && height >= 1000
+    let ownContinuedBanner = excludeSystemBands
+      && (reference.target.map { $0.y >= 0.16 } ?? true)
+      && (hasOwnContinuedTaskBanner(reference.texts) || hasOwnContinuedTaskBanner(texts))
+    let ignoreTop = excludeSystemBands && (reference.target.map { $0.y >= 0.08 } ?? true)
+    let ignoreBottom = excludeSystemBands && (reference.target.map { $0.y <= 0.92 } ?? true)
+    let topFraction: CGFloat = ownContinuedBanner ? 0.13 : (ignoreTop ? 0.06 : 0)
+    let topCut = ownContinuedBanner ? (height * 13) / 100 : (ignoreTop ? (height * 6) / 100 : 0)
+    let bottomCut = ignoreBottom ? (height * 193) / 200 : height
+    guard stableText(reference.texts, texts, width: width, height: height,
+      ignoreTopFraction: topFraction, ignoreBottomFraction: ignoreBottom ? 0.965 : 1) else { return false }
     let oldKeyboard = keyboardHint(reference.texts)
     let newKeyboard = keyboardHint(texts)
     guard oldKeyboard == newKeyboard else { return false }
@@ -429,6 +439,8 @@ final class IOSPhoneScreen {
         let old = oldRaw.bindMemory(to: UInt8.self)
         let new = newRaw.bindMemory(to: UInt8.self)
         for index in 0..<count {
+          let row = index / width
+          if row < topCut || row >= bottomCut { continue }
           let base = index * 4
           if old[base] != new[base] || old[base + 1] != new[base + 1]
             || old[base + 2] != new[base + 2] || old[base + 3] != new[base + 3] {
@@ -439,7 +451,8 @@ final class IOSPhoneScreen {
         return true
       }
     }
-    guard withinBudget, changedCount > 0 else { return false }
+    guard withinBudget else { return false }
+    if changedCount == 0 { return ownContinuedBanner || ignoreTop || ignoreBottom }
     let w = CGFloat(width), h = CGFloat(height)
     let textRegions = (reference.texts + texts).compactMap { item -> CGRect? in
       guard item.confidence.isFinite, item.confidence >= 0.2, let box = topLeft(item.bounds) else { return nil }
@@ -501,14 +514,31 @@ final class IOSPhoneScreen {
     return true
   }
 
+  /// Detects DSH Go's own iOS 26+ BGContinuedProcessingTask system banner in the top 13%
+  /// of the screen ("DSH Go 正在运行" / "DSH Go is working") whose animated progress ring
+  /// updates every second while operating another app in the background.
+  nonisolated private static func hasOwnContinuedTaskBanner(_ texts: [Text]) -> Bool {
+    let markers = ["dsh go 正在运行", "dsh go is working", "这一轮对话还在继续", "this turn is still running"]
+    for item in texts {
+      guard item.confidence.isFinite, item.confidence >= 0.2,
+        let box = topLeft(item.bounds), box.maxY <= 0.13 else { continue }
+      let value = plain(item.text).lowercased()
+      if markers.contains(where: value.contains) { return true }
+    }
+    return false
+  }
+
   /// Repeated OCR must preserve text and geometry; pixel tolerance cannot hide
   /// a changed label, amount, keyboard row, or relocation. OCR can still miss
   /// content, so this is an additional refusal rule, not app/focus attestation.
-  nonisolated private static func stableText(_ old: [Text], _ new: [Text], width: Int, height: Int) -> Bool {
+  nonisolated private static func stableText(_ old: [Text], _ new: [Text], width: Int, height: Int,
+                                             ignoreTopFraction: CGFloat = 0, ignoreBottomFraction: CGFloat = 1) -> Bool {
     func visible(_ values: [Text]) -> [(String, CGRect)] {
       values.compactMap { value in
         guard value.confidence.isFinite, value.confidence >= 0.2,
           let box = topLeft(value.bounds) else { return nil }
+        if ignoreTopFraction > 0 && box.maxY <= ignoreTopFraction { return nil }
+        if ignoreBottomFraction < 1 && box.minY >= ignoreBottomFraction { return nil }
         return (value.text, box)
       }
     }
@@ -637,8 +667,13 @@ final class IOSPhoneScreen {
     let found = patterns.filter { pattern in letters.contains(where: { $0.contains(pattern) }) }.count
     if found >= 2 { return true }
     let labels = bottom.map(\.0)
-    let controls = ["空格", "换行", "換行", "发送", "發送", "完成", "space", "return", "done", "123"]
-    return found == 1 && controls.filter { control in labels.contains(where: { $0 == control }) }.count >= 2
+    let controls = ["空格", "换行", "換行", "发送", "發送", "完成", "搜索", "前往", "下一项", "下一項",
+      "符号", "符號", "符", "拼音", "中/英", "abc", "#+=", "space", "return", "done", "search", "go", "next", "send", "123"]
+    let matchedControls = Set(controls.filter { control in labels.contains(where: { $0 == control }) })
+    if found == 1 && matchedControls.count >= 2 { return true }
+    let lowerLabels = bottom.filter { $0.1.midY >= 0.55 }.map(\.0)
+    let lowerControls = Set(controls.filter { control in lowerLabels.contains(where: { $0 == control }) })
+    return lowerControls.count >= 3
   }
 
   nonisolated private static func outputSize(width: Int, height: Int) -> (width: Int, height: Int) {

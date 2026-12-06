@@ -10,6 +10,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../output_page.dart';
 import 'ansi_text.dart';
+import 'code_block.dart' show highlightCode;
 
 /// 行内最多排版这么多字;超过(或行数超过头尾之和)就只留头尾。
 const kClipMaxChars = 16000;
@@ -123,6 +124,13 @@ class LongTextWell extends StatefulWidget {
     required this.maxHeight,
     this.ansi = false,
     this.prompt,
+    this.language,
+    this.highlightBrightness,
+    this.ansiPalette,
+    this.dividerColor,
+    this.metaColor,
+    this.actionColor,
+    this.padding,
   });
 
   final String text;
@@ -137,6 +145,21 @@ class LongTextWell extends StatefulWidget {
 
   /// 排在最前面的提示符(命令的 `$ `),只是装饰,不进全文页。
   final InlineSpan? prompt;
+
+  /// 可选语法高亮语言（例如命令行的 `bash` / `powershell`，参数的 `json`）。
+  final String? language;
+
+  /// 语法高亮所用的明暗度（默认跟随主题，暗色终端井中传 [Brightness.dark]）。
+  final Brightness? highlightBrightness;
+
+  /// 可选 ANSI 16 色板（暗色终端井在浅色模式下保持高对比度）。
+  final List<Color>? ansiPalette;
+
+  /// 可选分割线与元信息颜色，用于与暗色终端底色一致。
+  final Color? dividerColor;
+  final Color? metaColor;
+  final Color? actionColor;
+  final EdgeInsets? padding;
 
   @override
   State<LongTextWell> createState() => _LongTextWellState();
@@ -167,7 +190,23 @@ class _LongTextWellState extends State<LongTextWell> {
         .push(OutputPage.route(title: widget.title, text: widget.text, ansi: widget.ansi, color: widget.style.color));
   }
 
-  Widget _text(String text, {bool first = false}) {
+  Widget _text(BuildContext context, String text, {bool first = false}) {
+    final lang = widget.language;
+    if (lang != null && !widget.ansi) {
+      final brightness = widget.highlightBrightness ?? Theme.of(context).brightness;
+      final accent = DshSurfaces.of(context).accent;
+      final syntax = DshThemeStyle.of(context).syntax;
+      final highlighted = highlightCode(text, lang, brightness, style: widget.style, accent: accent, syntax: syntax);
+      if (first && widget.prompt != null) {
+        return SelectableText.rich(
+          TextSpan(
+            style: widget.style,
+            children: [widget.prompt!, highlighted],
+          ),
+        );
+      }
+      return SelectableText.rich(highlighted);
+    }
     if (first && widget.prompt != null) {
       return SelectableText.rich(
         TextSpan(
@@ -179,7 +218,9 @@ class _LongTextWellState extends State<LongTextWell> {
         style: widget.style,
       );
     }
-    return widget.ansi ? AnsiText(text: text, style: widget.style) : SelectableText(text, style: widget.style);
+    return widget.ansi
+        ? AnsiText(text: text, style: widget.style, palette: widget.ansiPalette)
+        : SelectableText(text, style: widget.style);
   }
 
   @override
@@ -191,19 +232,19 @@ class _LongTextWellState extends State<LongTextWell> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (clip.head.isNotEmpty) _text(clip.head, first: true),
-          _Gap(clip: clip, onTap: _openAll),
-          _text(clip.tailSgr + tail, first: clip.head.isEmpty),
+          if (clip.head.isNotEmpty) _text(context, clip.head, first: true),
+          _Gap(clip: clip, onTap: _openAll, dividerColor: widget.dividerColor, metaColor: widget.metaColor),
+          _text(context, clip.tailSgr + tail, first: clip.head.isEmpty),
         ],
       );
     } else {
-      content = _text(clip.head, first: true);
+      content = _text(context, clip.head, first: true);
     }
     final well = ConstrainedBox(
       constraints: BoxConstraints(maxHeight: widget.maxHeight),
       child: OverscrollForwarder(
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(12, 4, 12, clip.clipped ? 8 : 12),
+          padding: widget.padding ?? EdgeInsets.fromLTRB(12, 4, 12, clip.clipped ? 8 : 12),
           child: SizedBox(width: double.infinity, child: content),
         ),
       ),
@@ -214,7 +255,14 @@ class _LongTextWellState extends State<LongTextWell> {
       mainAxisSize: MainAxisSize.min,
       children: [
         well,
-        _ViewAllBar(clip: clip, chars: _chars, onTap: _openAll),
+        _ViewAllBar(
+          clip: clip,
+          chars: _chars,
+          onTap: _openAll,
+          dividerColor: widget.dividerColor,
+          metaColor: widget.metaColor,
+          actionColor: widget.actionColor,
+        ),
       ],
     );
   }
@@ -222,10 +270,12 @@ class _LongTextWellState extends State<LongTextWell> {
 
 /// 头尾之间的那一行:「⋯ 中间省略 1,234 行 ⋯」。点它也进全文页。
 class _Gap extends StatelessWidget {
-  const _Gap({required this.clip, required this.onTap});
+  const _Gap({required this.clip, required this.onTap, this.dividerColor, this.metaColor});
 
   final ClippedText clip;
   final VoidCallback onTap;
+  final Color? dividerColor;
+  final Color? metaColor;
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +284,7 @@ class _Gap extends StatelessWidget {
     final label = clip.hiddenLines > 0
         ? l10n.chatOutputHiddenLines(clip.hiddenLines, formatCount(context, clip.hiddenLines))
         : l10n.chatOutputHiddenChars(formatCount(context, clip.hiddenChars));
-    final rule = Expanded(child: Divider(height: 1, thickness: 0.5, color: dsh.codeWellBorder));
+    final rule = Expanded(child: Divider(height: 1, thickness: 0.5, color: dividerColor ?? dsh.codeWellBorder));
     return Semantics(
       button: true,
       child: GestureDetector(
@@ -247,7 +297,7 @@ class _Gap extends StatelessWidget {
               rule,
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(label, style: AppType.monoLabel(color: dsh.textTertiary)),
+                child: Text(label, style: AppType.monoLabel(color: metaColor ?? dsh.textTertiary)),
               ),
               rule,
             ],
@@ -260,11 +310,21 @@ class _Gap extends StatelessWidget {
 
 /// 井底的一条:左边「共 N 行 · M 字」,右边「查看全部 ›」。整条可点。
 class _ViewAllBar extends StatelessWidget {
-  const _ViewAllBar({required this.clip, required this.chars, required this.onTap});
+  const _ViewAllBar({
+    required this.clip,
+    required this.chars,
+    required this.onTap,
+    this.dividerColor,
+    this.metaColor,
+    this.actionColor,
+  });
 
   final ClippedText clip;
   final int chars;
   final VoidCallback onTap;
+  final Color? dividerColor;
+  final Color? metaColor;
+  final Color? actionColor;
 
   @override
   Widget build(BuildContext context) {
@@ -272,16 +332,17 @@ class _ViewAllBar extends StatelessWidget {
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
     final label = theme.textTheme.labelMedium;
+    final accent = actionColor ?? theme.colorScheme.primary;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: dsh.codeWellBorder, width: 0.5)),
+        border: Border(top: BorderSide(color: dividerColor ?? dsh.codeWellBorder, width: 0.5)),
       ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: const BoxConstraints(minHeight: 40),
             child: Row(
               children: [
                 Expanded(
@@ -293,12 +354,12 @@ class _ViewAllBar extends StatelessWidget {
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: label?.copyWith(color: dsh.textTertiary),
+                    style: label?.copyWith(color: metaColor ?? dsh.textTertiary),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(l10n.chatOutputViewAll, style: label?.copyWith(color: theme.colorScheme.primary)),
-                Icon(AppIcons.disclosure, size: 16, color: theme.colorScheme.primary),
+                Text(l10n.chatOutputViewAll, style: label?.copyWith(color: accent, fontWeight: FontWeight.w500)),
+                Icon(AppIcons.disclosure, size: 15, color: accent),
               ],
             ),
           ),

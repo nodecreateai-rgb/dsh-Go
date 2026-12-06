@@ -28,9 +28,13 @@ struct IOSPhoneTargetWait {
   }
 }
 
-/// One native task grant, bound to this engine/session for at most thirty minutes.
-/// Ordinary calls in that task keep working while the target app is foreground.
-/// A new owner, expiry or explicit retirement needs a new foreground grant.
+/// Native task grant bound to this engine/session.
+///
+/// By default, once the user has enabled phone control and the on-device developer
+/// connection (or XCTest), actions are continuously authorized with no 30-minute
+/// cap and no redundant per-task confirmation sheet until paused, stopped, locked,
+/// or disabled. An optional prompt mode (`requirePrompt`) or finite `grantDuration`
+/// remains supported when explicitly configured.
 @MainActor
 final class IOSPhoneTaskConsent {
   private struct Owner: Equatable {
@@ -40,6 +44,8 @@ final class IOSPhoneTaskConsent {
   private let actions: IOSPhoneActions
   private let now: () -> TimeInterval?
   private let foregroundCheck: () -> Bool
+  private let requirePrompt: () -> Bool
+  private let grantDuration: TimeInterval?
   private var grantOwner: Owner?
   private var grantedAt: TimeInterval?
   private var grantedUntil: TimeInterval?
@@ -47,8 +53,7 @@ final class IOSPhoneTaskConsent {
   private var grantID = UUID()
   private var expiryWatcher: Task<Void, Never>?
   private var generation = UUID()
-  /// Called synchronously, once, after the exact current grant has been cleared.
-  /// No request/presenter closure is retained for the thirty-minute lifetime.
+  /// Called synchronously, once, after a finite grant has expired and been cleared.
   var onExpiration: ((String, String) -> Void)?
   /// The runner installs an exact-invocation cleanup closure. A clipboard
   /// confirmation snapshots it before awaiting UI; a later invocation cannot
@@ -57,11 +62,15 @@ final class IOSPhoneTaskConsent {
   private(set) var targetWaitFailureMessage = "等待目标界面超时，没有派发动作。"
 
   init(actions: IOSPhoneActions, now: @escaping () -> TimeInterval? = IOSPhoneContinuousTime.now,
-       isForeground: (() -> Bool)? = nil) {
+       isForeground: (() -> Bool)? = nil,
+       requirePrompt: (() -> Bool)? = nil,
+       grantDuration: TimeInterval? = nil) {
     self.actions = actions; self.now = now
     foregroundCheck = isForeground ?? {
       UIApplication.shared.applicationState == .active && UIApplication.shared.isProtectedDataAvailable
     }
+    self.requirePrompt = requirePrompt ?? { false }
+    self.grantDuration = grantDuration
   }
 
   func retire() {
@@ -79,7 +88,14 @@ final class IOSPhoneTaskConsent {
 
   @discardableResult
   func checkExpiration() -> TimeInterval {
-    guard let owner = grantOwner, let start = grantedAt, let until = grantedUntil else { return 0 }
+    guard let owner = grantOwner else { return 0 }
+    // Unlimited continuous grant: valid until explicitly retired (pause/stop/disable/lock).
+    guard let until = grantedUntil else { return .infinity }
+    guard let start = grantedAt else {
+      retire()
+      onExpiration?(owner.runID, owner.sessionID)
+      return 0
+    }
     if let sample = now(), let previous = lastGrantSample,
       start.isFinite, start >= 0, until.isFinite, until > start,
       previous.isFinite, previous >= start,
@@ -118,16 +134,41 @@ final class IOSPhoneTaskConsent {
     if grantOwner == owner && isGranted {
       return live() && UIApplication.shared.isProtectedDataAvailable
     }
-    // Only the first grant requires our UI. Reusing an owned task must not
-    // wait for this app and pull the person out of the target again.
+    if !requirePrompt() {
+      // Phone control and the on-device connection are already explicitly enabled by the user:
+      // authorize continuously without a redundant confirmation sheet or foreground switch.
+      guard live(), UIApplication.shared.isProtectedDataAvailable else { return false }
+      return establishGrant(owner: owner, live: live)
+    }
+    // Explicit confirmation mode: ask once in foreground, still without a 30-minute cutoff
+    // unless a finite grantDuration was configured.
     guard live(), await waitForForeground(request, current: live), live() else { return false }
+    let detailBody: String
+    let allowTitle: String
+    if let duration = grantDuration, duration.isFinite, duration > 0 {
+      let mins = max(1, Int((duration / 60).rounded()))
+      detailBody = "授权本次对话接下来最多 \(mins) 分钟的手机操控任务。AI 可读取屏幕、打开应用、点击、滚动和输入普通文字；本任务内不再逐次弹窗，也不需要反复返回 DSH Go。\n\n密码、验证码和支付步骤仍交给你处理。关闭连接、暂停或结束任务会撤销授权；切到其他 App 后由系统持续任务接续。\n\n首次动作：\n" + detail
+      allowTitle = "允许 \(mins) 分钟"
+    } else {
+      detailBody = "授权 AI 持续操控这台手机（无时长限制）。AI 可读取屏幕、打开应用、点击、滚动和输入普通文字；本任务内不再逐次弹窗，也不需要反复返回 DSH Go。\n\n密码、验证码和支付步骤仍交给你处理。关闭连接、暂停或停止任务会立即撤销授权；切到其他 App 后由系统持续任务接续。\n\n首次动作：\n" + detail
+      allowTitle = "始终允许"
+    }
     let granted = await actions.confirm(request, title: "允许 AI 操控这台手机？",
-      detail: "授权本次对话接下来最多 30 分钟的手机操控任务。AI 可读取屏幕、打开应用、点击、滚动和输入普通文字；本任务内不再逐次弹窗，也不需要反复返回 DSH Go。\n\n密码、验证码和支付步骤仍交给你处理。关闭连接、暂停或结束任务会撤销授权；切到其他 App 后由系统持续任务接续，系统仍可能中断后台工作。\n\n首次动作：\n" + detail,
-      allow: "允许 30 分钟", deny: "拒绝", preview: preview)
-    guard granted, live(), foreground, let now = self.now(), now.isFinite, now >= 0,
-      (now + 30 * 60).isFinite, now + 30 * 60 > now else { return false }
-    grantOwner = owner; grantedAt = now; grantedUntil = now + 30 * 60; lastGrantSample = now
-    watchGrant()
+      detail: detailBody, allow: allowTitle, deny: "拒绝", preview: preview)
+    guard granted, live(), foreground else { return false }
+    return establishGrant(owner: owner, live: live)
+  }
+
+  private func establishGrant(owner: Owner, live: () -> Bool) -> Bool {
+    if let duration = grantDuration {
+      guard duration.isFinite, duration > 0, let sample = self.now(), sample.isFinite, sample >= 0,
+        (sample + duration).isFinite, sample + duration > sample else { return false }
+      grantOwner = owner; grantedAt = sample; grantedUntil = sample + duration; lastGrantSample = sample
+      watchGrant()
+    } else {
+      let sample = self.now()
+      grantOwner = owner; grantedAt = sample; grantedUntil = nil; lastGrantSample = sample
+    }
     return live() && isGranted && grantOwner == owner
   }
 

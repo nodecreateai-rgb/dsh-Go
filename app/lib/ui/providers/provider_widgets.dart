@@ -49,9 +49,8 @@ String modelSummary(BuildContext context, ProviderModelSpec model, {ModelDefault
   ].join(' · ');
 }
 
-/// Round monogram tile: the first letter of a name on a neutral disc. The
-/// one leading graphic of every channel row (32) and detail page (56): no
-/// brand colours, no logos.
+/// Satin continuous-squircle brand monogram tile: deterministic quiet studio
+/// hue per provider name, razor-thin rim, crisp bold monogram letter.
 class Monogram extends StatelessWidget {
   const Monogram(this.name, {super.key, this.size = 32, this.letter});
 
@@ -66,15 +65,36 @@ class Monogram extends StatelessWidget {
     return trimmed.isEmpty ? '?' : trimmed.characters.first.toUpperCase();
   }
 
+  static int _tintFor(String name) {
+    final lower = name.trim().toLowerCase();
+    if (lower.contains('deepseek')) return 0; // Cobalt
+    if (lower.contains('openai') || lower.contains('chatgpt')) return 5; // Teal-Emerald
+    if (lower.contains('claude') || lower.contains('anthropic')) return 4; // Terracotta
+    if (lower.contains('gemini') || lower.contains('google')) return 6; // Ocean
+    const customPalette = [1, 5, 6, 4, 0, 2];
+    var hash = 0;
+    for (final unit in lower.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    return customPalette[hash % customPalette.length];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    final fg = SettingsIcon.colorFor(_tintFor(name), theme.brightness);
+    final surface = dark ? const Color(0xFF171C28) : const Color(0xFFFFFFFF);
+    final top = Color.alphaBlend(fg.withValues(alpha: dark ? 0.22 : 0.13), surface);
+    final bottom = Color.alphaBlend(fg.withValues(alpha: dark ? 0.12 : 0.06), surface);
     return ExcludeSemantics(
       child: DecoratedBox(
         decoration: ShapeDecoration(
-          color: dark ? Colors.white.withValues(alpha: 0.1) : theme.colorScheme.onSurface.withValues(alpha: 0.07),
-          shape: const CircleBorder(),
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [top, bottom]),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.all(Radius.circular(size * 0.28)),
+            side: BorderSide(color: fg.withValues(alpha: dark ? 0.28 : 0.18), width: 0.5),
+          ),
         ),
         child: SizedBox.square(
           dimension: size,
@@ -83,10 +103,10 @@ class Monogram extends StatelessWidget {
               letter ?? letterOf(name),
               textScaler: TextScaler.noScaling,
               style: theme.textTheme.titleMedium?.copyWith(
-                fontSize: size * 0.44,
+                fontSize: size * 0.43,
                 height: 1,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+                color: fg,
               ),
             ),
           ),
@@ -96,15 +116,17 @@ class Monogram extends StatelessWidget {
   }
 }
 
-/// Status dot at the end of a list row, sized like the rows' other glyphs'
-/// visual weight.
+/// Status indicator at the end of a provider row: compact StatusChip when
+/// [label] is supplied, else a clean breathing status dot.
 class ProviderDot extends StatelessWidget {
-  const ProviderDot(this.tone, {super.key});
+  const ProviderDot(this.tone, {super.key, this.label});
 
   final StatusTone tone;
+  final String? label;
 
   @override
-  Widget build(BuildContext context) => AnimatedStatusDot(tone: tone, size: 8);
+  Widget build(BuildContext context) =>
+      label == null ? AnimatedStatusDot(tone: tone, size: 7.5) : StatusChip(tone: tone, label: label!);
 }
 
 // ── Form anatomy ─────────────────────────────────────────────────────────────

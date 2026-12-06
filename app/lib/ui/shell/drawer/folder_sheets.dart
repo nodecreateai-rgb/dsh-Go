@@ -3,6 +3,8 @@
 // editor (name and mark), 移到文件夹, a folder's actions and 管理文件夹
 // (drag to reorder).
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -97,23 +99,26 @@ class DrawerViewSheet extends ConsumerWidget {
 typedef FolderDraft = ({String name, int? tint, String? emoji});
 
 /// 新建文件夹 / 编辑文件夹: a name and a mark (plain, a hue or an emoji).
-/// [takenNames] can't be reused.
+/// [takenNames] can't be reused. When [onDelete] is provided while editing, a
+/// destructive 「删除文件夹」 action is shown and pops the editor if it returns true.
 Future<FolderDraft?> showFolderEditor(
   BuildContext context, {
   DrawerFolder? initial,
   Iterable<String> takenNames = const [],
+  Future<bool> Function()? onDelete,
 }) => showAppSheet<FolderDraft>(
   context,
   dismissal: SheetDismissal.button,
   isScrollControlled: true,
-  builder: (_) => FolderEditorSheet(initial: initial, takenNames: takenNames.toSet()),
+  builder: (_) => FolderEditorSheet(initial: initial, takenNames: takenNames.toSet(), onDelete: onDelete),
 );
 
 class FolderEditorSheet extends StatefulWidget {
-  const FolderEditorSheet({super.key, this.initial, this.takenNames = const {}});
+  const FolderEditorSheet({super.key, this.initial, this.takenNames = const {}, this.onDelete});
 
   final DrawerFolder? initial;
   final Set<String> takenNames;
+  final Future<bool> Function()? onDelete;
 
   @override
   State<FolderEditorSheet> createState() => _FolderEditorSheetState();
@@ -233,7 +238,12 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 4, SheetTitleBar.inset, 12),
+              padding: EdgeInsets.fromLTRB(
+                SheetTitleBar.inset,
+                4,
+                SheetTitleBar.inset,
+                editing && widget.onDelete != null ? 4 : 12,
+              ),
               child: ListenableBuilder(
                 listenable: _name,
                 builder: (context, _) => FilledButton(
@@ -242,6 +252,24 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
                 ),
               ),
             ),
+            if (editing && widget.onDelete != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 2, SheetTitleBar.inset, 12),
+                child: TextButton.icon(
+                  key: const ValueKey('folder-editor-delete'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: DshColors.of(context).danger,
+                    minimumSize: const Size.fromHeight(40),
+                    shape: Squircle.border(AppShape.md),
+                  ),
+                  onPressed: () async {
+                    final deleted = await widget.onDelete!();
+                    if (deleted && context.mounted) Navigator.of(context).pop();
+                  },
+                  icon: const Icon(AppIcons.delete, size: 16),
+                  label: Text(l10n.shellDeleteFolder),
+                ),
+              ),
           ],
         ),
       ),
@@ -446,31 +474,68 @@ Future<FolderAction?> showFolderActionSheet(BuildContext context, DrawerFolder f
 
 // ── 管理文件夹 ───────────────────────────────────────────────────────────────
 
-/// The folders in order; drag the handle to reorder, tap one to edit it.
-Future<void> showManageFolders(BuildContext context, {required void Function(DrawerFolder folder) onEdit}) =>
-    showAppSheet<void>(context, isScrollControlled: true, builder: (_) => ManageFoldersSheet(onEdit: onEdit));
+/// The folders in order; drag the handle to reorder, tap one to edit it, or tap delete.
+Future<void> showManageFolders(
+  BuildContext context, {
+  required void Function(DrawerFolder folder) onEdit,
+  void Function(DrawerFolder folder)? onDelete,
+}) => showAppSheet<void>(
+  context,
+  isScrollControlled: true,
+  builder: (_) => ManageFoldersSheet(onEdit: onEdit, onDelete: onDelete),
+);
 
 class ManageFoldersSheet extends ConsumerWidget {
-  const ManageFoldersSheet({super.key, required this.onEdit});
+  const ManageFoldersSheet({super.key, required this.onEdit, this.onDelete});
 
   final void Function(DrawerFolder folder) onEdit;
+  final void Function(DrawerFolder folder)? onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final folders = ref.watch(drawerViewProvider.select((v) => v.folders));
+    if (folders.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) unawaited(Navigator.of(context).maybePop());
+      });
+      return const SizedBox.shrink();
+    }
     final scheme = Theme.of(context).colorScheme;
     final colors = DshColors.of(context);
     Widget row(DrawerFolder f, int index) => ListPageRow(
       key: ValueKey(f.id),
       leading: FolderMarkGlyph.of(f),
       title: f.name,
-      trailing: ReorderableDragStartListener(
-        index: index,
-        child: Semantics(
-          label: l10n.shellDragToReorder,
-          child: SizedBox.square(dimension: 32, child: Icon(AppIcons.dragHandle, size: 20, color: colors.textTertiary)),
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onDelete != null)
+            IconButton(
+              key: ValueKey('manage-folder-delete-${f.id}'),
+              tooltip: l10n.shellDeleteFolder,
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(32),
+                maximumSize: const Size.square(32),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: colors.textTertiary,
+                iconSize: 17,
+              ),
+              onPressed: () => onDelete!(f),
+              icon: const Icon(AppIcons.delete),
+            ),
+          ReorderableDragStartListener(
+            index: index,
+            child: Semantics(
+              label: l10n.shellDragToReorder,
+              child: SizedBox.square(
+                dimension: 32,
+                child: Icon(AppIcons.dragHandle, size: 20, color: colors.textTertiary),
+              ),
+            ),
+          ),
+        ],
       ),
       onTap: () => onEdit(f),
     );

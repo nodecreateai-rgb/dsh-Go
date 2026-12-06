@@ -64,6 +64,8 @@ class InterfacePage extends ConsumerWidget {
           children: [
             SettingsSegmentTile<AppMode>(
               key: const ValueKey('interface-startup-mode'),
+              icon: AppIcons.modes,
+              tinted: false,
               title: l10n.modeStartup,
               segments: [for (final m in AppMode.values) PillSegment(m, appModeShortLabel(l10n, m))],
               selected: startup,
@@ -84,8 +86,12 @@ class InterfacePage extends ConsumerWidget {
                   title: m.label,
                   subtitle: m == UiMode.web ? l10n.hubInterfaceWebHint : null,
                   trailing: SizedBox.square(
-                    dimension: 32,
-                    child: Icon(m == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
+                    dimension: 24,
+                    child: Icon(
+                      m == mode ? AppIcons.radioOn : AppIcons.radioOff,
+                      size: 18,
+                      color: m == mode ? Theme.of(context).colorScheme.primary : DshColors.of(context).textTertiary,
+                    ),
                   ),
                   onTap: () => choose(context, ref, m),
                 ),
@@ -96,6 +102,8 @@ class InterfacePage extends ConsumerWidget {
           title: l10n.hubStartPage,
           children: [
             SettingsSwitchTile(
+              icon: AppIcons.tip,
+              tinted: false,
               spot: Spots.chatSuggestions,
               subtitle: l10n.hubChatSuggestionsHint,
               value: settings.chatSuggestions,
@@ -108,6 +116,8 @@ class InterfacePage extends ConsumerWidget {
           spot: Spots.webApp,
           children: [
             SettingsTile(
+              icon: AppIcons.webApp,
+              tinted: false,
               spot: Spots.openWeb,
               // The active host's DSH Web; in 网页模式 it is the home underneath.
               onTap: () => mode == UiMode.web
@@ -115,6 +125,8 @@ class InterfacePage extends ConsumerWidget {
                   : openDshWeb(context, ref),
             ),
             SettingsSwitchTile(
+              icon: AppIcons.phoneLayout,
+              tinted: false,
               spot: Spots.webPhoneLayout,
               subtitle: l10n.hubSettingsWebPhoneLayoutHint,
               value: settings.webPhoneLayout,
@@ -126,6 +138,16 @@ class InterfacePage extends ConsumerWidget {
           title: l10n.hubSettingsChat,
           children: [
             SettingsSwitchTile(
+              icon: AppIcons.translate,
+              tinted: false,
+              spot: Spots.translateReasoning,
+              subtitle: l10n.hubTranslateReasoningHint,
+              value: settings.translateReasoning,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setTranslateReasoning(v)),
+            ),
+            SettingsSwitchTile(
+              icon: AppIcons.enterKey,
+              tinted: false,
               spot: Spots.hardwareEnterSends,
               subtitle: l10n.hubHardwareEnterSendsHint,
               value: settings.hardwareEnterSends,
@@ -139,6 +161,8 @@ class InterfacePage extends ConsumerWidget {
             title: l10n.feelSection,
             children: [
               SettingsSwitchTile(
+                icon: AppIcons.phoneControl,
+                tinted: false,
                 spot: Spots.feelHaptics,
                 subtitle: l10n.feelHapticsHint,
                 value: feel.haptics,
@@ -149,6 +173,8 @@ class InterfacePage extends ConsumerWidget {
                 },
               ),
               SettingsSwitchTile(
+                icon: AppIcons.running,
+                tinted: false,
                 spot: Spots.feelStreamHaptics,
                 subtitle: l10n.feelStreamHapticsHint,
                 value: feel.haptics && feel.streamHaptics,
@@ -157,6 +183,8 @@ class InterfacePage extends ConsumerWidget {
               // HarmonyOS has no player for them yet.
               if (sounds) ...[
                 SettingsSwitchTile(
+                  icon: AppIcons.readAloud,
+                  tinted: false,
                   spot: Spots.feelSounds,
                   // Android's play on the media stream, iOS's are system sounds (lib/feel/feel.dart).
                   subtitle: os == 'ios' ? l10n.feelSoundsHintIos : l10n.feelSoundsHint,
@@ -168,6 +196,8 @@ class InterfacePage extends ConsumerWidget {
                   },
                 ),
                 SettingsSwitchTile(
+                  icon: AppIcons.notifications,
+                  tinted: false,
                   spot: Spots.feelLaunchSound,
                   subtitle: l10n.feelLaunchSoundHint,
                   value: feel.sounds && feel.launchSound,
@@ -183,6 +213,8 @@ class InterfacePage extends ConsumerWidget {
           children: [
             SettingsSwitchTile(
               key: const ValueKey('quick-panel-swipe'),
+              icon: AppIcons.sidebar,
+              tinted: false,
               title: l10n.hubQuickPanelSwipe,
               subtitle: l10n.hubQuickPanelSwipeHint,
               value: quickPanel.swipe,
@@ -190,6 +222,8 @@ class InterfacePage extends ConsumerWidget {
             ),
             SettingsTile(
               key: const ValueKey('quick-panel-items'),
+              icon: AppIcons.configure,
+              tinted: false,
               title: l10n.hubQuickPanelItems,
               subtitle: quickPanel.items.isEmpty
                   ? l10n.hubQuickPanelItemsNone
@@ -226,8 +260,10 @@ class InterfacePage extends ConsumerWidget {
                       const SizedBox(width: 10),
                       Icon(
                         tint == tableTint ? AppIcons.radioOn : AppIcons.radioOff,
-                        size: 24,
-                        color: tint == tableTint ? Theme.of(context).colorScheme.primary : null,
+                        size: 18,
+                        color: tint == tableTint
+                            ? Theme.of(context).colorScheme.primary
+                            : DshColors.of(context).textTertiary,
                       ),
                     ],
                   ),

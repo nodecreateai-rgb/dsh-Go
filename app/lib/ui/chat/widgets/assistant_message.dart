@@ -13,7 +13,6 @@ import '../../../speech/read_aloud.dart';
 import '../../speech/speech_ui.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/typing_indicator.dart';
-import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../dsh_ui/dsh_ui.dart';
 import '../../plugins/native/message_plugin_menu.dart';
@@ -474,26 +473,54 @@ class _FirstTextIn extends StatelessWidget {
   );
 }
 
-/// 被取消 / 中断:正文末尾一行 danger 小字,不改正文颜色。
+/// 被取消 / 中断:正文末尾一颗舒缓柔和的暖琥珀微胶囊,与下方回合脚注同高同调。
 class _InterruptedMark extends StatelessWidget {
   const _InterruptedMark();
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final danger = DshColors.of(context).danger;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final tone = dark ? const Color(0xFFDDA967) : const Color(0xFFA86B29);
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppIcons.stopped, size: 16, color: danger),
-          const SizedBox(width: 4),
-          Text(
-            l10n.chatInterrupted,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: danger, height: 1.3),
+      padding: const EdgeInsets.only(top: 7, bottom: 2),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: tone.withValues(alpha: dark ? 0.13 : 0.08),
+          shape: StadiumBorder(
+            side: BorderSide(color: tone.withValues(alpha: dark ? 0.24 : 0.18), width: 0.5),
           ),
-        ],
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 22),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 3, 9, 3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: tone,
+                    borderRadius: const BorderRadius.all(Radius.circular(1.7)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  l10n.chatInterrupted,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: tone,
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

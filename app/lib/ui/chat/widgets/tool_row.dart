@@ -6,8 +6,11 @@ import 'dart:async';
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/code_file_icon.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/fluid_bits.dart';
 import '../../common/smooth_size.dart';
@@ -167,26 +170,46 @@ class _ToolRowState extends State<ToolRow> {
     // callback through [_tapHeader].
     if (_header?.heading != heading) _header = _ToolHeader(heading: heading, onTap: _tapHeader);
     final inlineImages = widget.card == ToolCardPlacement.inline && v.hasInlineImagePreview;
+    final dsh = DshColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final failed = v.item.status == ToolStatus.failed && !blocked && (phone?.isFault ?? true);
+    final running = kind == 'spinner';
+    final shellAccent = failed
+        ? dsh.danger
+        : running
+        ? scheme.primary
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _header!,
-        ExpandReveal(
-          open: expanded,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 8),
-            child: switch (v.pluginView) {
-              // 生成的图片 / 视频:媒体卡(折进过程里的那一行不画,卡片在外面)。
-              _ when v.media != null && widget.card == ToolCardPlacement.inline => MediaCard(meta: v.media!),
-              // 插件工具带了原生卡片(meta["dsh-go/view"]);折进过程里的
-              // 那一行不再画卡片(卡片在外面)。
-              final parse? when widget.card == ToolCardPlacement.inline => PluginToolCard(
-                parse: parse,
-                fallback: ToolDetail(view: v, showImages: !inlineImages),
+        StreamCardShell(
+          accent: shellAccent,
+          active: running || expanded,
+          radius: 11,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _header!,
+              ExpandReveal(
+                open: expanded,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 2, 4, 5),
+                  child: switch (v.pluginView) {
+                    // 生成的图片 / 视频:媒体卡(折进过程里的那一行不画,卡片在外面)。
+                    _ when v.media != null && widget.card == ToolCardPlacement.inline => MediaCard(meta: v.media!),
+                    // 插件工具带了原生卡片(meta["dsh-go/view"]);折进过程里的
+                    // 那一行不再画卡片(卡片在外面)。
+                    final parse? when widget.card == ToolCardPlacement.inline => PluginToolCard(
+                      parse: parse,
+                      fallback: ToolDetail(view: v, showImages: !inlineImages),
+                    ),
+                    _ => ToolDetail(view: v, showImages: !inlineImages),
+                  },
+                ),
               ),
-              _ => ToolDetail(view: v, showImages: !inlineImages),
-            },
+            ],
           ),
         ),
         if (inlineImages)
@@ -240,13 +263,89 @@ class _ToolHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final dsh = DshColors.of(context);
     final (:name, :verb, :summary, :code, :blocked, :expanded, :opens, :trail) = heading;
     final failed = trail.status == ToolStatus.failed && !blocked && (trail.phone?.fault ?? true);
     final summaryColor = failed ? dsh.danger : dsh.textTertiary;
+    final isCommand = name == 'bash' || name == 'pwsh';
+    final isFilePath =
+        name == 'read' || name == 'write' || name == 'edit' || name == 'str_replace_editor' || name == 'read_image';
     final summaryStyle = code
-        ? AppType.mono(size: 12.5, color: summaryColor, height: 1.3)
+        ? AppType.mono(
+            size: 11,
+            color: failed ? dsh.danger : scheme.onSurface.withValues(alpha: dark ? 0.88 : 0.84),
+            height: 1.25,
+          )
         : StreamRow.detail(context)?.copyWith(color: summaryColor);
+
+    Widget buildCodeText() {
+      if (isCommand && !failed) {
+        final accent = DshSurfaces.of(context).accent;
+        final syntax = DshThemeStyle.of(context).syntax;
+        final lang = name == 'pwsh' ? 'powershell' : 'bash';
+        final span = highlightCode(
+          summary,
+          lang,
+          theme.brightness,
+          style: summaryStyle,
+          accent: accent,
+          syntax: syntax,
+        );
+        return Text.rich(span, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis);
+      }
+      if (isFilePath && !failed) {
+        final spec = codeFileSpecOf(summary);
+        final slash = summary.lastIndexOf('/');
+        final text = slash >= 0 && slash < summary.length - 1
+            ? Text.rich(
+                TextSpan(
+                  style: summaryStyle,
+                  children: [
+                    TextSpan(
+                      text: summary.substring(0, slash + 1),
+                      style: TextStyle(color: dsh.textTertiary),
+                    ),
+                    TextSpan(
+                      text: summary.substring(slash + 1),
+                      style: TextStyle(
+                        color: scheme.onSurface.withValues(alpha: dark ? 0.90 : 0.86),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+              )
+            : Text(
+                summary,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: summaryStyle,
+              );
+        if (spec == null) return text;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CodeFileIcon(spec: spec, size: 13.5, radius: 3.5),
+            const SizedBox(width: 4.5),
+            Flexible(child: text),
+          ],
+        );
+      }
+      return Text(
+        summary,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: summaryStyle,
+      );
+    }
 
     return Semantics(
       button: true,
@@ -256,23 +355,51 @@ class _ToolHeader extends StatelessWidget {
         onTap: onTap,
         child: Row(
           children: [
-            if (blocked) const _LockGlyph() else ToolGlyph(name: name, size: StreamRow.lead),
+            StreamLead(child: blocked ? const _LockGlyph() : ToolGlyph(name: name, size: 17.5)),
             const SizedBox(width: StreamRow.gap),
             Text(verb, style: StreamRow.label(context)),
             if (summary.isNotEmpty) ...[
               const StreamDot(),
               Expanded(
-                child: Text(
-                  summary,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: summaryStyle,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: code
+                      ? DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: failed
+                                ? dsh.danger.withValues(alpha: 0.10)
+                                : (dark
+                                    ? Colors.white.withValues(alpha: 0.065)
+                                    : scheme.surface.withValues(alpha: 0.82)),
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(6)),
+                              side: BorderSide(
+                                color: failed
+                                    ? dsh.danger.withValues(alpha: 0.24)
+                                    : (dark
+                                        ? Colors.white.withValues(alpha: 0.09)
+                                        : scheme.onSurface.withValues(alpha: 0.08)),
+                                width: 0.5,
+                              ),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            child: buildCodeText(),
+                          ),
+                        )
+                      : Text(
+                          summary,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: summaryStyle,
+                        ),
                 ),
               ),
             ] else
               const Spacer(),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             SmoothSize(
               duration: AppMotion.of(context, AppMotion.quick),
               alignment: Alignment.centerRight,
@@ -285,7 +412,7 @@ class _ToolHeader extends StatelessWidget {
                       child: _StatusTrail(key: ValueKey(trail.kind), trail: trail),
                     ),
             ),
-            if (opens) ...[const SizedBox(width: 4), Icon(AppIcons.disclosure, size: 16, color: dsh.textTertiary)],
+            if (opens) ...[const SizedBox(width: 4), Icon(AppIcons.disclosure, size: 14.5, color: dsh.textTertiary)],
           ],
         ),
       ),
@@ -300,12 +427,18 @@ class _LockGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = DshColors.of(context).tool(ToolTone.neutral);
-    const size = StreamRow.lead;
+    const size = 17.5;
     return SizedBox.square(
       dimension: size,
       child: DecoratedBox(
-        decoration: ShapeDecoration(color: bg, shape: Squircle.border(size * 0.32)),
-        child: Icon(AppIcons.lock, size: size * 0.6, color: fg),
+        decoration: ShapeDecoration(
+          color: bg,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(5.5)),
+            side: BorderSide(color: fg.withValues(alpha: 0.14), width: 0.5),
+          ),
+        ),
+        child: Icon(AppIcons.lock, size: size * 0.58, color: fg),
       ),
     );
   }
@@ -405,23 +538,37 @@ class _StatusTrail extends StatelessWidget {
     final dsh = DshColors.of(context);
     final label = theme.textTheme.labelSmall?.copyWith(fontSize: 12);
 
+    Widget badge(String text, Color color) => DecoratedBox(
+      decoration: ShapeDecoration(
+        color: color.withValues(alpha: 0.11),
+        shape: StadiumBorder(side: BorderSide(color: color.withValues(alpha: 0.22), width: 0.5)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        child: Text(
+          text,
+          style: label?.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: color, height: 1.2),
+        ),
+      ),
+    );
+
     if (trail.phone case final phone?) {
-      return Text(phone.word, style: label?.copyWith(color: phone.fault ? dsh.danger : dsh.textTertiary));
+      return badge(phone.word, phone.fault ? dsh.danger : dsh.textTertiary);
     }
     switch (trail.status) {
       case ToolStatus.streaming || ToolStatus.running:
       case ToolStatus.awaitingApproval when trail.kind == 'spinner':
         // 点阵小光球(Libraries.dev 思考光球),按工具在做的事选一段。
-        return ThinkingOrb(state: trail.orb!, size: OrbSize.px20, displaySize: 18);
+        return ThinkingOrb(state: trail.orb!, size: OrbSize.px20, displaySize: 16);
       case ToolStatus.awaitingApproval:
-        return Text(l10n.commonWaitingApproval, style: label?.copyWith(color: dsh.warning));
+        return badge(l10n.commonWaitingApproval, dsh.warning);
       case ToolStatus.failed:
         if (trail.kind == 'empty') return const SizedBox.shrink();
-        return Icon(AppIcons.failed, size: 16, color: dsh.danger);
+        return Icon(AppIcons.failed, size: 14.5, color: dsh.danger);
       case ToolStatus.denied:
-        return Text(l10n.commonDeclined, style: label?.copyWith(color: dsh.warning));
+        return badge(l10n.commonDeclined, dsh.warning);
       case ToolStatus.cancelled:
-        return Text(l10n.commonCancelled, style: label?.copyWith(color: dsh.textTertiary));
+        return badge(l10n.commonCancelled, dsh.textTertiary);
       case ToolStatus.succeeded:
         final counts = trail.counts;
         if (counts == null) return const SizedBox.shrink();
@@ -443,20 +590,43 @@ class ToolDetail extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
+    final accent = DshSurfaces.of(context).accent;
+    final themeStyle = DshThemeStyle.of(context);
     final item = view.item;
-    final monoStyle = AppType.monoSmall(color: dsh.codeWellFg);
+    final isFileDetail = view.isFileTool && view.path != null;
+    final hasJsonArgs =
+        view.command == null && !isFileDetail && item.arguments.trim().isNotEmpty && item.arguments.trim() != '{}';
+    // Unified Obsidian Dark Studio IDE/Terminal Card for command, file code/diff, and JSON parameter tools.
+    final studioDark =
+        themeStyle.pack == null &&
+        (view.command != null ||
+            isFileDetail ||
+            (view.writtenContent != null && view.writtenContent!.isNotEmpty) ||
+            view.readWindow != null ||
+            (view.diff != null && view.diff!.isNotEmpty) ||
+            hasJsonArgs);
+    final darkDsh = studioDark ? DshColors.forAccent(Brightness.dark, accent) : dsh;
+    final wellBg = studioDark ? const Color(0xFF111520) : dsh.codeWellBg;
+    final wellBorder = studioDark ? const Color(0xFF273046) : dsh.codeWellBorder;
+    final innerDivider = studioDark ? const Color(0xFF232B3F) : dsh.codeWellBorder;
+    final metaColor = studioDark ? const Color(0xFF8B97B0) : dsh.textTertiary;
+    final dangerColor = studioDark ? const Color(0xFFF87171) : dsh.danger;
+    final actionColor = studioDark ? const Color(0xFF60A5FA) : theme.colorScheme.primary;
+    final fgColor = studioDark ? const Color(0xFFE6ECF7) : dsh.codeWellFg;
+    final monoStyle = AppType.monoSmall(color: fgColor);
+    final shellLanguage = view.name == 'pwsh' ? 'powershell' : 'bash';
 
     final sections = <Widget>[];
     void section(String title, Widget body) {
       if (sections.isNotEmpty) {
-        sections.add(Divider(height: 1, thickness: 0.5, color: dsh.codeWellBorder));
+        sections.add(Divider(height: 1, thickness: 0.5, color: innerDivider));
       }
       sections.add(
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: Text(
             title,
-            style: AppType.eyebrow(color: dsh.textTertiary).copyWith(fontSize: 11, letterSpacing: 0.4),
+            style: AppType.eyebrow(color: metaColor).copyWith(fontSize: 10.5, letterSpacing: 0.4),
           ),
         ),
       );
@@ -464,58 +634,202 @@ class ToolDetail extends StatelessWidget {
     }
 
     // 限高滚动的文本井;太长的只排头尾,井底给「查看全部」。
-    Widget textWell(String title, String text, {bool ansi = false, TextStyle? style, InlineSpan? prompt}) =>
-        LongTextWell(
-          title: title,
-          text: text,
-          style: style ?? monoStyle,
-          maxHeight: _kDetailMaxHeight,
-          ansi: ansi,
-          prompt: prompt,
-        );
+    Widget textWell(
+      String title,
+      String text, {
+      bool ansi = false,
+      TextStyle? style,
+      InlineSpan? prompt,
+      String? language,
+      EdgeInsets? padding,
+    }) => LongTextWell(
+      title: title,
+      text: text,
+      style: style ?? monoStyle,
+      maxHeight: _kDetailMaxHeight,
+      ansi: ansi,
+      prompt: prompt,
+      language: language,
+      highlightBrightness: studioDark ? Brightness.dark : null,
+      ansiPalette: studioDark ? darkDsh.ansi : null,
+      dividerColor: innerDivider,
+      metaColor: metaColor,
+      actionColor: actionColor,
+      padding: padding,
+    );
+
+    // Track whether the studio top bar already announces the primary code/diff/file section.
+    var studioFileChromeShown = false;
 
     // —— 参数 ——
     if (view.command case final command?) {
-      section(
-        l10n.chatCommand,
-        textWell(
-          l10n.chatCommand,
-          command,
-          prompt: TextSpan(
-            text: r'$ ',
-            style: monoStyle.copyWith(color: dsh.lineNumberFg),
+      if (studioDark) {
+        sections.add(
+          _StudioWellChromeBar(
+            badge: view.name == 'pwsh' ? 'pwsh' : 'bash',
+            sectionTitle: l10n.chatCommand,
+            active: view.isActive,
+            copyText: command,
           ),
-        ),
-      );
-    } else if (view.isFileTool && view.path != null) {
+        );
+        sections.add(
+          textWell(
+            l10n.chatCommand,
+            command,
+            language: shellLanguage,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            prompt: TextSpan(
+              text: r'$ ',
+              style: monoStyle.copyWith(color: const Color(0xFF34D399), fontWeight: FontWeight.w600),
+            ),
+          ),
+        );
+      } else {
+        section(
+          l10n.chatCommand,
+          textWell(
+            l10n.chatCommand,
+            command,
+            language: shellLanguage,
+            prompt: TextSpan(
+              text: r'$ ',
+              style: monoStyle.copyWith(color: dsh.success, fontWeight: FontWeight.w600),
+            ),
+          ),
+        );
+      }
+    } else if (isFileDetail) {
       // 文件类工具:参数里的大段 old/new 文本已经体现在下面的 diff 里,
       // 这里只给路径(read 再带上行号范围)。
+      final path = view.path!;
+      final shownPath = displayPath(path);
       final window = view.readWindow;
       final last = window == null ? 0 : window.firstLine + '\n'.allMatches(window.code).length;
       // 「· 第 40–44 行」整段不折开,也不和路径断开(折行时整段连同路径的
       // 末一节换到下一行,行首不会是「·」):不断行空格,连接号两边加 word
       // joiner。
       final lines = window == null ? '' : l10n.chatToolLineRange(window.firstLine, last);
-      section(
-        l10n.chatFile,
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: SelectableText.rich(
-            TextSpan(
-              style: monoStyle,
-              children: [
-                TextSpan(text: displayPath(view.path!)),
+      final fileSpec = codeFileSpecOf(path);
+      if (studioDark) {
+        studioFileChromeShown = true;
+        final hasDiff = item.status == ToolStatus.succeeded && (view.diff?.isNotEmpty ?? false);
+        final written = item.status == ToolStatus.succeeded ? view.writtenContent : null;
+        final hasWritten = written != null && written.isNotEmpty;
+        final lang = window?.language ?? languageForPath(path);
+        final badge = hasDiff ? 'diff' : (lang ?? fileSpec?.label?.toLowerCase() ?? 'file');
+        final title = hasDiff
+            ? l10n.chatChanges
+            : hasWritten
+            ? l10n.chatContent
+            : window != null
+            ? l10n.chatResult
+            : l10n.chatFile;
+        final copyPayload = hasWritten
+            ? written
+            : window != null
+            ? window.code
+            : hasDiff
+            ? view.diff!.map((l) => l.text).join('\n')
+            : path;
+        sections.add(
+          _StudioWellChromeBar(
+            badge: badge,
+            sectionTitle: title,
+            active: view.isActive,
+            copyText: copyPayload,
+            fileSpec: fileSpec,
+          ),
+        );
+        final slash = shownPath.lastIndexOf('/');
+        final hasDir = slash >= 0 && slash < shownPath.length - 1;
+        sections.add(
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Color(0xFF141926),
+              border: Border(bottom: BorderSide(color: Color(0xFF232B3F), width: 0.5)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              child: SelectableText.rich(
                 TextSpan(
-                  text: lines,
-                  style: TextStyle(color: dsh.textTertiary),
+                  style: monoStyle.copyWith(fontSize: 11.5),
+                  children: [
+                    if (hasDir) ...[
+                      TextSpan(
+                        text: shownPath.substring(0, slash + 1),
+                        style: TextStyle(color: metaColor),
+                      ),
+                      TextSpan(
+                        text: shownPath.substring(slash + 1),
+                        style: TextStyle(color: fgColor, fontWeight: FontWeight.w500),
+                      ),
+                    ] else
+                      TextSpan(
+                        text: shownPath,
+                        style: TextStyle(color: fgColor, fontWeight: FontWeight.w500),
+                      ),
+                    TextSpan(
+                      text: lines,
+                      style: TextStyle(color: metaColor),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      } else {
+        section(
+          l10n.chatFile,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 5, 12, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (fileSpec != null) ...[
+                  CodeFileIcon(spec: fileSpec, size: 17),
+                  const SizedBox(width: 7),
+                ],
+                Expanded(
+                  child: SelectableText.rich(
+                    TextSpan(
+                      style: monoStyle,
+                      children: [
+                        TextSpan(text: shownPath),
+                        TextSpan(
+                          text: lines,
+                          style: TextStyle(color: metaColor),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-      );
-    } else if (item.arguments.trim().isNotEmpty && item.arguments.trim() != '{}') {
-      section(l10n.chatParameters, textWell(l10n.chatParameters, view.prettyArguments));
+        );
+      }
+    } else if (hasJsonArgs) {
+      if (studioDark) {
+        sections.add(
+          _StudioWellChromeBar(
+            badge: 'json',
+            sectionTitle: l10n.chatParameters,
+            active: view.isActive,
+            copyText: view.prettyArguments,
+          ),
+        );
+        sections.add(
+          textWell(
+            l10n.chatParameters,
+            view.prettyArguments,
+            language: 'json',
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          ),
+        );
+      } else {
+        section(l10n.chatParameters, textWell(l10n.chatParameters, view.prettyArguments, language: 'json'));
+      }
     }
 
     // —— 结果 ——
@@ -530,43 +844,53 @@ class ToolDetail extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
           child: Text(
             phone.sentence,
-            style: theme.textTheme.bodySmall?.copyWith(color: phone.isFault ? dsh.danger : dsh.textTertiary),
+            style: theme.textTheme.bodySmall?.copyWith(color: phone.isFault ? dangerColor : metaColor),
           ),
         ),
       );
     } else if (view.failureText case final failure?) {
       section(
         l10n.chatError,
-        textWell(l10n.chatError, failure, ansi: true, style: monoStyle.copyWith(color: dsh.danger)),
+        textWell(l10n.chatError, failure, ansi: true, style: monoStyle.copyWith(color: dangerColor)),
       );
     } else if (item.status == ToolStatus.succeeded) {
       if (view.diff case final lines? when lines.isNotEmpty) {
-        section(l10n.chatChanges, DiffView(lines: lines, maxHeight: _kDetailMaxHeight, embedded: true));
+        final diffWidget = DiffView(lines: lines, maxHeight: _kDetailMaxHeight, embedded: true);
+        if (studioFileChromeShown) {
+          sections.add(Padding(padding: const EdgeInsets.only(top: 4), child: diffWidget));
+        } else {
+          section(l10n.chatChanges, diffWidget);
+        }
       } else if (view.readWindow case final window?) {
-        section(
-          resultTitle,
-          CodeBlock(
-            code: window.code,
-            language: window.language,
-            showLineNumbers: true,
-            firstLineNumber: window.firstLine,
-            maxHeight: _kDetailMaxHeight,
-            embedded: true,
-            dense: true,
-          ),
+        final codeWidget = CodeBlock(
+          code: window.code,
+          language: window.language,
+          showLineNumbers: true,
+          firstLineNumber: window.firstLine,
+          maxHeight: _kDetailMaxHeight,
+          embedded: true,
+          dense: true,
         );
+        if (studioFileChromeShown) {
+          sections.add(Padding(padding: const EdgeInsets.only(top: 4), child: codeWidget));
+        } else {
+          section(resultTitle, codeWidget);
+        }
       } else if (view.writtenContent case final content? when content.isNotEmpty) {
         final p = view.path;
-        section(
-          l10n.chatContent,
-          CodeBlock(
-            code: content,
-            language: p == null ? null : languageForPath(p),
-            maxHeight: _kDetailMaxHeight,
-            embedded: true,
-            dense: true,
-          ),
+        final codeWidget = CodeBlock(
+          code: content,
+          language: p == null ? null : languageForPath(p),
+          showLineNumbers: true,
+          maxHeight: _kDetailMaxHeight,
+          embedded: true,
+          dense: true,
         );
+        if (studioFileChromeShown) {
+          sections.add(Padding(padding: const EdgeInsets.only(top: 4), child: codeWidget));
+        } else {
+          section(l10n.chatContent, codeWidget);
+        }
       } else {
         // Images belong to the result: under its text, or in its place.
         final text = view.resultText.trimRight();
@@ -586,7 +910,7 @@ class ToolDetail extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                         child: Text(
                           l10n.chatNoOutput,
-                          style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+                          style: theme.textTheme.bodySmall?.copyWith(color: metaColor),
                         ),
                       )
                 : images == null
@@ -604,7 +928,7 @@ class ToolDetail extends StatelessWidget {
         resultTitle,
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: Text(l10n.chatToolDeclined, style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary)),
+          child: Text(l10n.chatToolDeclined, style: theme.textTheme.bodySmall?.copyWith(color: metaColor)),
         ),
       );
     }
@@ -625,26 +949,207 @@ class ToolDetail extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
           child: Text(
             view.isActive ? l10n.chatToolRunning : l10n.chatNoDetails,
-            style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+            style: theme.textTheme.bodySmall?.copyWith(color: metaColor),
           ),
         ),
       );
     }
 
-    return DecoratedBox(
+    const radius = 9.0;
+    Widget card = DecoratedBox(
       decoration: ShapeDecoration(
-        color: dsh.codeWellBg,
+        color: wellBg,
         shape: RoundedSuperellipseBorder(
-          borderRadius: AppShape.radiusMd,
-          side: BorderSide(color: dsh.codeWellBorder, width: 0.5),
+          borderRadius: const BorderRadius.all(Radius.circular(radius)),
+          side: BorderSide(color: wellBorder, width: studioDark ? 0.65 : 0.5),
         ),
+        shadows: studioDark
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF0A0E17).withValues(alpha: theme.brightness == Brightness.dark ? 0.22 : 0.10),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : null,
       ),
       child: Squircle.clip(
-        radius: AppShape.md,
+        radius: radius,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: sections,
+        ),
+      ),
+    );
+    if (studioDark && theme.brightness != Brightness.dark) {
+      card = Theme(
+        data: theme.copyWith(
+          brightness: Brightness.dark,
+          colorScheme: DshPalette.darkScheme(accent),
+          extensions: [
+            darkDsh,
+            DshSurfaces.dark(accent, blurEnabled: DshSurfaces.of(context).blurEnabled),
+            themeStyle,
+          ],
+        ),
+        child: card,
+      );
+    }
+    return card;
+  }
+}
+
+/// Compact Obsidian Studio header bar shared by expanded command, file code/diff,
+/// and JSON parameter tool cards: three studio dots, optional file-type icon,
+/// language pill, eyebrow label, live running dot, and 1-tap copy button.
+class _StudioWellChromeBar extends StatefulWidget {
+  const _StudioWellChromeBar({
+    required this.badge,
+    required this.sectionTitle,
+    required this.active,
+    this.copyText,
+    this.fileSpec,
+  });
+
+  final String badge;
+  final String sectionTitle;
+  final bool active;
+  final String? copyText;
+  final CodeFileSpec? fileSpec;
+
+  @override
+  State<_StudioWellChromeBar> createState() => _StudioWellChromeBarState();
+}
+
+class _StudioWellChromeBarState extends State<_StudioWellChromeBar> {
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  void _copy() {
+    final text = widget.copyText;
+    if (text == null || text.isEmpty) return;
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
+    Feel.tap();
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1200), () {
+      _reset = null;
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    const fgMuted = Color(0xFF9AA6BD);
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Color(0xFF181E2E),
+        border: Border(bottom: BorderSide(color: Color(0xFF232B3F), width: 0.5)),
+      ),
+      child: SizedBox(
+        height: 30,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(11, 0, 6, 0),
+          child: Row(
+            children: [
+              for (final dot in const [Color(0xFFEF4444), Color(0xFFF59E0B), Color(0xFF22C55E)])
+                Padding(
+                  padding: const EdgeInsets.only(right: 4.5),
+                  child: SizedBox.square(
+                    dimension: 5.5,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: dot.withValues(alpha: 0.72), shape: BoxShape.circle),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 4),
+              if (widget.fileSpec case final spec?) ...[
+                CodeFileIcon(spec: spec, size: 15, radius: 4),
+                const SizedBox(width: 5.5),
+              ],
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: Colors.white.withValues(alpha: 0.065),
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: const BorderRadius.all(Radius.circular(5)),
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.09), width: 0.5),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
+                  child: Text(
+                    widget.badge,
+                    style: AppType.mono(size: 10, color: const Color(0xFFCBD5E8), weight: FontWeight.w500, height: 1.15),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  widget.sectionTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.eyebrow(color: fgMuted).copyWith(fontSize: 10.5, letterSpacing: 0.35),
+                ),
+              ),
+              if (widget.active)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: SizedBox.square(
+                    dimension: 6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF34D399),
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: const Color(0xFF34D399).withValues(alpha: 0.55), blurRadius: 5)],
+                      ),
+                    ),
+                  ),
+                ),
+              if (widget.copyText != null && widget.copyText!.isNotEmpty)
+                Tooltip(
+                  message: _copied ? l10n.commonCopied : l10n.commonCopy,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: _copy,
+                      borderRadius: const BorderRadius.all(Radius.circular(6)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3.5),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _copied ? AppIcons.done : AppIcons.copy,
+                              size: 12.5,
+                              color: _copied ? const Color(0xFF34D399) : fgMuted,
+                            ),
+                            const SizedBox(width: 3.5),
+                            Text(
+                              _copied ? l10n.commonCopied : l10n.commonCopy,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w500,
+                                color: _copied ? const Color(0xFF34D399) : fgMuted,
+                                height: 1.15,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -732,45 +1237,50 @@ class _ToolGroupState extends State<ToolGroup> {
     final stripImages = _expanded ? const <ToolImageRef>[] : collectToolImageRefs(tools);
 
     void toggle() => setState(() => _expanded = !_expanded);
-    final header = StreamRowFrame(
-      onTap: toggle,
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              button: true,
-              expanded: _expanded,
-              label: failed > 0 ? l10n.chatToolFailures(summary.label, failed) : summary.label,
-              excludeSemantics: true,
-              onTap: toggle,
-              child: Row(
-                children: [
-                  ToolGlyph(name: _leadingTool(tools), size: StreamRow.lead),
-                  const SizedBox(width: StreamRow.gap),
-                  Expanded(
-                    child: Text(
-                      summary.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: StreamRow.label(context),
+    final header = StreamCardShell(
+      accent: failed > 0 ? dsh.danger : (active.isNotEmpty ? Theme.of(context).colorScheme.primary : null),
+      active: active.isNotEmpty || _expanded,
+      radius: 11,
+      child: StreamRowFrame(
+        onTap: toggle,
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                expanded: _expanded,
+                label: failed > 0 ? l10n.chatToolFailures(summary.label, failed) : summary.label,
+                excludeSemantics: true,
+                onTap: toggle,
+                child: Row(
+                  children: [
+                    StreamLead(child: ToolGlyph(name: _leadingTool(tools), size: 21)),
+                    const SizedBox(width: StreamRow.gap),
+                    Expanded(
+                      child: Text(
+                        summary.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: StreamRow.label(context),
+                      ),
                     ),
-                  ),
-                  if (failed > 0) ...[
-                    const SizedBox(width: 8),
-                    Icon(AppIcons.failed, size: 14, color: dsh.danger),
-                    Text('$failed', style: AppType.tabular(AppType.monoLabel(color: dsh.danger))),
+                    if (failed > 0) ...[
+                      const SizedBox(width: 8),
+                      Icon(AppIcons.failed, size: 13.5, color: dsh.danger),
+                      Text('$failed', style: AppType.tabular(AppType.monoLabel(color: dsh.danger))),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          if (stripImages.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            ToolImageStrip(images: stripImages),
+            if (stripImages.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              ToolImageStrip(images: stripImages),
+            ],
+            const SizedBox(width: 4),
+            ExcludeSemantics(child: StreamChevron(open: _expanded)),
           ],
-          const SizedBox(width: 4),
-          ExcludeSemantics(child: StreamChevron(open: _expanded)),
-        ],
+        ),
       ),
     );
 
@@ -781,30 +1291,48 @@ class _ToolGroupState extends State<ToolGroup> {
         header,
         ExpandReveal(
           open: _expanded,
-          child: StreamThread(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [for (final tool in tools) _row(tool)],
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: StreamThread(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < tools.length; i++)
+                    Padding(
+                      padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                      child: _row(tools[i]),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
         // 收起时露在外面的实时行;展开时它们在细线下面,这里随之收起。
         ExpandReveal(
           open: !_expanded && (active.isNotEmpty || (widget.live && shown.isNotEmpty)),
-          child: SmoothSize(
-            duration: AppMotion.of(context, AppMotion.collapse),
-            curve: AppMotion.collapseCurve,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: AppMotion.of(context, AppMotion.quick),
-              layoutBuilder: (current, previous) =>
-                  Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
-              child: Column(
-                key: ValueKey(_liveKeys.join('|')),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [for (final tool in shown) _row(tool)],
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SmoothSize(
+              duration: AppMotion.of(context, AppMotion.collapse),
+              curve: AppMotion.collapseCurve,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: AppMotion.of(context, AppMotion.quick),
+                layoutBuilder: (current, previous) =>
+                    Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+                child: Column(
+                  key: ValueKey(_liveKeys.join('|')),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < shown.length; i++)
+                      Padding(
+                        padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                        child: _row(shown[i]),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

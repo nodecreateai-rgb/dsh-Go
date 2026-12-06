@@ -331,8 +331,17 @@ final class NativeFilesChannel: NSObject, PHPickerViewControllerDelegate, UIDocu
       let name = provider.suggestedName
       let kind = provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) ? UTType.image : UTType.movie
       group.enter()
+      let leftLock = NSLock()
+      var hasLeft = false
+      let leaveOnce = {
+        leftLock.lock()
+        let shouldLeave = !hasLeft
+        hasLeft = true
+        leftLock.unlock()
+        if shouldLeave { group.leave() }
+      }
       let load = provider.loadFileRepresentation(forTypeIdentifier: kind.identifier) { url, _ in
-        defer { group.leave() }
+        defer { leaveOnce() }
         guard let url else { return }
         do {
           let copy = try Self.copyPhoto(url, suggested: name, into: folder, limit: budget.maxBytes)

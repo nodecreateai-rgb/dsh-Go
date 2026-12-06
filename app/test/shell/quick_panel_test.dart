@@ -318,6 +318,14 @@ void main() {
         await finger.up();
         await pumpFrames(tester, 8);
         expect(_panel, findsNothing);
+
+        // Lifting the finger and starting a new rightward swipe on the scrolled
+        // code block must scroll it back rather than opening the drawer (#2046).
+        final afterFirst = code.pixels;
+        expect(afterFirst, greaterThan(20));
+        await _swipe(tester, from, const Offset(6, 0), steps: 10);
+        expect(code.pixels, lessThan(afterFirst));
+        expect(_drawer, findsNothing);
       });
 
       if (android) {

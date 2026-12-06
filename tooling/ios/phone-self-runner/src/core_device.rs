@@ -201,7 +201,13 @@ impl Input {
     fn timeout(&self) -> Duration {
         // Explicit prepareInput negotiates the owned audio/video gate. ASCII
         // also has a longer, still bounded deadline for its validated sequence.
-        Duration::from_secs(if matches!(self, Self::PrepareInput) || self.frame_id().is_some() { 90 } else { 30 })
+        Duration::from_secs(if matches!(self, Self::PrepareInput) || self.frame_id().is_some() {
+            90
+        } else if matches!(self, Self::Apps) {
+            60
+        } else {
+            30
+        })
     }
 }
 
@@ -568,8 +574,10 @@ async fn run(mut config: Config, callback: EventCallback, handle: u64, control: 
         completion.error = Some(if completion.cleanup { error } else { STOP_UNCONFIRMED });
         return completion;
     }
-    if matches!(prepared, Ok(true)) {
-        emit_event(callback, handle, &config.run_id, 5, json!({"stage":"refreshingServices","ddiMounted":true}));
+    match prepared {
+        Ok(true) => emit_event(callback, handle, &config.run_id, 5, json!({"stage":"refreshingServices","ddiMounted":true})),
+        Ok(false) => emit_event(callback, handle, &config.run_id, 5, json!({"stage":"services","ddiMounted":true})),
+        Err(_) => unreachable!(),
     }
     let mut session = Session::new(tunnel);
     let probe = tokio::select! {
@@ -878,7 +886,9 @@ impl Session {
     }
     async fn apps(&mut self) -> Result<Payload, Failure> {
         let mut client = AppServiceClient::connect_rsd(&mut self.tunnel.adapter, &mut self.tunnel.handshake).await.map_err(|_| SERVICE)?;
-        let apps = client.list_apps(false, true, false, false, true).await.map_err(|_| SERVICE)?;
+        // Avoid requesting default system apps over CoreDevice RSD: on newer iOS versions
+        // enumerating every system stub frequently exceeds the request timeout (#1647).
+        let apps = client.list_apps(false, true, false, false, false).await.map_err(|_| SERVICE)?;
         let bytes = application_catalog(apps.into_iter().map(|app| (app.name, app.bundle_identifier)))?;
         Ok(Payload::read("apps", "application/json", bytes))
     }

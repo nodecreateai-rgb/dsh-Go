@@ -16,7 +16,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/engine_settings_state.dart';
+import '../chat/render/code_block.dart' show highlightCode;
 import '../common/app_sheet.dart';
+import '../common/pressable.dart';
 import '../common/sheet_navigator.dart';
 import '../common/sheet_title_bar.dart';
 import '../common/smooth_size.dart';
@@ -53,7 +55,7 @@ class FieldSheetFrame extends StatelessWidget {
               ),
             ),
             if (actions case final actions?)
-              Padding(padding: const EdgeInsets.fromLTRB(kSheetGutter, 16, kSheetGutter, 12), child: actions),
+              Padding(padding: const EdgeInsets.fromLTRB(kSheetGutter, 12, kSheetGutter, 10), child: actions),
           ],
         ),
       ),
@@ -69,7 +71,7 @@ class SheetActions extends StatelessWidget {
   final Widget primary;
   final Widget? secondary;
 
-  static const height = 48.0;
+  static const height = 42.0;
 
   @override
   Widget build(BuildContext context) {
@@ -88,14 +90,89 @@ class SheetActions extends StatelessWidget {
   }
 }
 
-ButtonStyle _fill(BuildContext context) =>
-    FilledButton.styleFrom(minimumSize: const Size.fromHeight(SheetActions.height));
+const _kActionShape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(11)));
 
-ButtonStyle _outline(BuildContext context, {Color? color}) => OutlinedButton.styleFrom(
+ButtonStyle _fill(BuildContext context) => FilledButton.styleFrom(
   minimumSize: const Size.fromHeight(SheetActions.height),
-  foregroundColor: color,
-  side: color == null ? null : BorderSide(color: color.withValues(alpha: 0.4)),
+  shape: _kActionShape,
+  elevation: 0,
+  textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+    fontSize: 13.5,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.1,
+  ),
 );
+
+ButtonStyle _outline(BuildContext context, {Color? color}) {
+  final scheme = Theme.of(context).colorScheme;
+  final dark = scheme.brightness == Brightness.dark;
+  final tint = color ?? scheme.onSurface;
+  return OutlinedButton.styleFrom(
+    minimumSize: const Size.fromHeight(SheetActions.height),
+    shape: _kActionShape,
+    foregroundColor: color ?? scheme.onSurface,
+    backgroundColor: color != null
+        ? color.withValues(alpha: dark ? 0.10 : 0.055)
+        : tint.withValues(alpha: dark ? 0.065 : 0.035),
+    side: BorderSide(
+      color: color != null ? color.withValues(alpha: 0.34) : tint.withValues(alpha: dark ? 0.14 : 0.11),
+      width: 0.7,
+    ),
+    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.1,
+    ),
+  );
+}
+
+/// Compact Studio input decoration shared across Layer-4 field sheets.
+InputDecoration sheetInputDecoration(
+  BuildContext context, {
+  String? hintText,
+  String? labelText,
+  String? errorText,
+  Widget? suffixIcon,
+}) {
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  final colors = DshColors.of(context);
+  final dark = theme.brightness == Brightness.dark;
+  const radius = BorderRadius.all(Radius.circular(11));
+  final border = OutlineInputBorder(
+    borderRadius: radius,
+    borderSide: BorderSide(
+      color: dark ? Colors.white.withValues(alpha: 0.11) : scheme.onSurface.withValues(alpha: 0.10),
+      width: 0.7,
+    ),
+  );
+  return InputDecoration(
+    hintText: hintText,
+    labelText: labelText,
+    errorText: errorText,
+    suffixIcon: suffixIcon,
+    filled: true,
+    isDense: true,
+    fillColor: dark ? Colors.white.withValues(alpha: 0.055) : scheme.surface,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+    hintStyle: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, color: colors.textTertiary),
+    labelStyle: theme.textTheme.bodySmall?.copyWith(fontSize: 12.5, color: colors.textTertiary),
+    border: border,
+    enabledBorder: border,
+    focusedBorder: OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: scheme.primary, width: 1.2),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: colors.danger, width: 1.0),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: colors.danger, width: 1.2),
+    ),
+  );
+}
 
 /// A helper line under a field: the error in the danger colour when there is
 /// one, else [helper]; height changes glide.
@@ -117,10 +194,14 @@ class SheetHelper extends StatelessWidget {
       child: text == null || text.isEmpty
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
               child: Text(
                 text,
-                style: theme.textTheme.bodySmall?.copyWith(color: error != null ? colors.danger : colors.textTertiary),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11.5,
+                  height: 1.38,
+                  color: error != null ? colors.danger : colors.textTertiary,
+                ),
               ),
             ),
     );
@@ -129,7 +210,7 @@ class SheetHelper extends StatelessWidget {
 
 /// Card-tier glass around a sheet's main control.
 class SheetCard extends StatelessWidget {
-  const SheetCard({super.key, required this.child, this.padding = const EdgeInsets.all(12)});
+  const SheetCard({super.key, required this.child, this.padding = const EdgeInsets.all(10)});
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -137,7 +218,7 @@ class SheetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassSurface(
     tier: GlassTier.card,
-    borderRadius: AppShape.radiusLg,
+    borderRadius: const BorderRadius.all(Radius.circular(13)),
     child: Padding(padding: padding, child: child),
   );
 }
@@ -269,8 +350,8 @@ class NumberFieldSheet extends StatefulWidget {
   final Future<bool> Function(num) onSubmit;
   final Future<bool> Function() onReset;
 
-  /// The round − / + keys.
-  static const keySize = 44.0;
+  /// The tactile squircle − / + keys.
+  static const keySize = 36.0;
 
   @override
   State<NumberFieldSheet> createState() => _NumberFieldSheetState();
@@ -390,15 +471,71 @@ class _NumberFieldSheetState extends State<NumberFieldSheet> with _AcknowledgedS
     ].join(' · ');
   }
 
+  /// Curated quick-pick stored values (only when no slider is shown), strictly
+  /// filtered to `[_min, _max]`.
+  List<num> get _quickPresets {
+    if (_sliderDivisions != null) return const [];
+    final anchor = widget.inherited ?? widget.current;
+    if (anchor == null || !anchor.isFinite || anchor <= 0) return const [];
+    List<num> candidates;
+    switch (widget.unit) {
+      case FieldUnit.milliseconds || FieldUnit.seconds:
+        final scale = widget.unit == FieldUnit.milliseconds ? 1000 : 1;
+        final sec = anchor / scale;
+        if (sec <= 10) {
+          candidates = [1 * scale, 3 * scale, 5 * scale, 10 * scale];
+        } else if (sec <= 180) {
+          candidates = [15 * scale, 30 * scale, 60 * scale, 180 * scale, 300 * scale];
+        } else {
+          candidates = [120 * scale, 300 * scale, 600 * scale, 1800 * scale];
+        }
+      case FieldUnit.bytes:
+        // Match the host's base (decimal 1000 vs binary 1024, as formatBytes does).
+        final decimal = anchor % 1000 == 0 && anchor % 1024 != 0;
+        final kb = decimal ? 1000 : 1024;
+        final mb = kb * kb;
+        if (anchor < mb) {
+          candidates = [32 * kb, 64 * kb, 128 * kb, 256 * kb];
+        } else {
+          candidates = [16 * mb, 32 * mb, 64 * mb, 128 * mb];
+        }
+      case FieldUnit.plain:
+        if (widget.suffix == null && widget.countUnit == null) return const [];
+        final step = widget.meta.step;
+        if (step != null && step != 1) return const [];
+        if (anchor != anchor.roundToDouble() || anchor > 20) return const [];
+        candidates = anchor <= 3 ? const [1, 2, 3, 5] : const [2, 4, 8, 12];
+      case FieldUnit.tokens || FieldUnit.ratio:
+        return const [];
+    }
+    final min = _min;
+    final max = _max;
+    final filtered = [
+      for (final c in candidates)
+        if ((min == null || c >= min) && (max == null || c <= max)) c,
+    ];
+    return filtered.length >= 2 ? filtered : const [];
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final unitLabel = _unitLabel;
     final stored = _stored;
-    final valueStyle = AppType.tabular(theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w600));
+    final presets = _quickPresets;
+    final copy = FieldCopy(suffix: widget.suffix, countUnit: widget.countUnit);
+    final valueStyle = AppType.tabular(
+      theme.textTheme.headlineSmall!.copyWith(
+        fontSize: 21,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.35,
+        height: 1.15,
+      ),
+    );
     return FieldSheetFrame(
       title: widget.title,
       actions: EditorSheetActions(
@@ -408,6 +545,7 @@ class _NumberFieldSheetState extends State<NumberFieldSheet> with _AcknowledgedS
       ),
       children: [
         SheetCard(
+          padding: const EdgeInsets.all(8),
           child: Row(
             children: [
               StepKey(
@@ -425,7 +563,7 @@ class _NumberFieldSheetState extends State<NumberFieldSheet> with _AcknowledgedS
                     Flexible(
                       child: IntrinsicWidth(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 32),
+                          constraints: const BoxConstraints(minWidth: 30),
                           child: TextField(
                             key: const ValueKey('number-input'),
                             enabled: !_busy,
@@ -442,15 +580,22 @@ class _NumberFieldSheetState extends State<NumberFieldSheet> with _AcknowledgedS
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(vertical: 8),
+                              contentPadding: EdgeInsets.symmetric(vertical: 4),
                             ),
                           ),
                         ),
                       ),
                     ),
                     if (unitLabel != null) ...[
-                      const SizedBox(width: 6),
-                      Text(unitLabel, style: theme.textTheme.bodyLarge?.copyWith(color: colors.textTertiary)),
+                      const SizedBox(width: 5),
+                      Text(
+                        unitLabel,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: colors.textTertiary,
+                        ),
+                      ),
                     ],
                   ],
                 ),
@@ -464,24 +609,55 @@ class _NumberFieldSheetState extends State<NumberFieldSheet> with _AcknowledgedS
             ],
           ),
         ),
+        if (presets.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final preset in presets)
+                  _PresetChip(
+                    label: formatFieldNumber(preset, widget.unit, copy),
+                    selected: stored != null && (stored - preset).abs() < 1e-9,
+                    onTap: _busy
+                        ? null
+                        : () {
+                            Feel.tick();
+                            _setStored(preset);
+                          },
+                  ),
+              ],
+            ),
+          ),
         if (_sliderDivisions case final divisions?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Slider(
-              value: (stored ?? widget.inherited ?? _min!).clamp(_min!, _max!).toDouble(),
-              min: _min!.toDouble(),
-              max: _max!.toDouble(),
-              divisions: divisions,
-              activeColor: scheme.onSurfaceVariant,
-              inactiveColor: scheme.onSurface.withValues(alpha: 0.1),
-              onChanged: _busy
-                  ? null
-                  : (v) {
-                      final index = ((v - _min!) / _sliderStep).round();
-                      final snapped = decimalStepValue(_min!, _sliderStep, index) ?? v;
-                      if (snapped != stored) Feel.tick();
-                      _setStored(snapped);
-                    },
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                activeTrackColor: scheme.primary,
+                inactiveTrackColor: scheme.onSurface.withValues(alpha: dark ? 0.14 : 0.10),
+                thumbColor: scheme.primary,
+                overlayColor: scheme.primary.withValues(alpha: 0.12),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 15),
+                tickMarkShape: SliderTickMarkShape.noTickMark,
+              ),
+              child: Slider(
+                value: (stored ?? widget.inherited ?? _min!).clamp(_min!, _max!).toDouble(),
+                min: _min!.toDouble(),
+                max: _max!.toDouble(),
+                divisions: divisions,
+                onChanged: _busy
+                    ? null
+                    : (v) {
+                        final index = ((v - _min!) / _sliderStep).round();
+                        final snapped = decimalStepValue(_min!, _sliderStep, index) ?? v;
+                        if (snapped != stored) Feel.tick();
+                        _setStored(snapped);
+                      },
+              ),
             ),
           ),
         SheetHelper(helper: _helper, error: _error),
@@ -490,7 +666,64 @@ class _NumberFieldSheetState extends State<NumberFieldSheet> with _AcknowledgedS
   }
 }
 
-/// A 44 round key with a 22 glyph: the stepper's − and +.
+/// Compact quick-pick micro-capsule below the numeric stepper.
+class _PresetChip extends StatelessWidget {
+  const _PresetChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final bg = selected
+        ? scheme.primary.withValues(alpha: dark ? 0.22 : 0.11)
+        : (dark ? Colors.white.withValues(alpha: 0.055) : scheme.onSurface.withValues(alpha: 0.04));
+    final rim = selected
+        ? scheme.primary.withValues(alpha: dark ? 0.45 : 0.30)
+        : (dark ? Colors.white.withValues(alpha: 0.09) : scheme.onSurface.withValues(alpha: 0.08));
+    final fg = selected ? scheme.primary : scheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Pressable(
+        enabled: onTap != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: bg,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(8)),
+                side: BorderSide(color: rim, width: selected ? 0.7 : 0.5),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Text(
+                label,
+                style: AppType.tabular(
+                  theme.textTheme.labelMedium!.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: fg,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A 36×36 sculpted continuous-squircle key: the stepper's − and +.
 class StepKey extends StatelessWidget {
   const StepKey({super.key, required this.icon, required this.tooltip, required this.onPressed});
 
@@ -503,6 +736,12 @@ class StepKey extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final enabled = onPressed != null;
+    final fill = enabled
+        ? (dark ? Colors.white.withValues(alpha: 0.09) : scheme.surface)
+        : scheme.onSurface.withValues(alpha: dark ? 0.04 : 0.03);
+    final rim = enabled
+        ? (dark ? Colors.white.withValues(alpha: 0.12) : scheme.onSurface.withValues(alpha: 0.09))
+        : scheme.onSurface.withValues(alpha: 0.05);
     return Semantics(
       button: true,
       enabled: enabled,
@@ -510,17 +749,32 @@ class StepKey extends StatelessWidget {
       excludeSemantics: true,
       child: Tooltip(
         message: tooltip,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: scheme.onSurface.withValues(alpha: dark ? 0.1 : 0.06),
-              shape: const CircleBorder(),
-            ),
-            child: SizedBox.square(
-              dimension: NumberFieldSheet.keySize,
-              child: Icon(icon, size: 22, color: enabled ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.3)),
+        child: Pressable(
+          enabled: enabled,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onPressed,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: fill,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(10)),
+                  side: BorderSide(color: rim, width: 0.6),
+                ),
+                shadows: enabled && !dark
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.045),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1.5),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: SizedBox.square(
+                dimension: NumberFieldSheet.keySize,
+                child: Icon(icon, size: 16.5, color: enabled ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.28)),
+              ),
             ),
           ),
         ),
@@ -775,13 +1029,15 @@ class _TextFieldSheetState extends State<TextFieldSheet> with _AcknowledgedSheet
             if (_error != null || colorRole) setState(() => _error = null);
           },
           onSubmitted: multiline ? null : (_) => _submit(),
-          decoration: InputDecoration(
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13.5),
+          decoration: sheetInputDecoration(
+            context,
             hintText: widget.placeholder ?? (inherited == null || inherited.isEmpty ? null : inherited),
             suffixIcon: dateRole
                 ? IconButton(
                     onPressed: _busy ? null : () => unawaited(_pickDate()),
                     tooltip: widget.title,
-                    icon: const Icon(AppIcons.calendar),
+                    icon: const Icon(AppIcons.calendar, size: 18),
                   )
                 : colorRole
                 ? Center(
@@ -859,7 +1115,9 @@ class ChoiceOptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
@@ -868,8 +1126,17 @@ class ChoiceOptionRow extends StatelessWidget {
         onTap: onTap,
         chevron: false,
         trailing: selected
-            ? Icon(AppIcons.selected, size: 22, color: scheme.primary)
-            : const SizedBox.square(dimension: 22),
+            ? DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: scheme.primary.withValues(alpha: dark ? 0.22 : 0.12),
+                  shape: const CircleBorder(),
+                ),
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: Icon(AppIcons.selected, size: 13.5, color: scheme.primary),
+                ),
+              )
+            : const SizedBox.square(dimension: 20),
       ),
     );
   }
@@ -990,20 +1257,22 @@ class _SecretFieldSheetState extends State<SecretFieldSheet> with FieldPaste<Sec
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
           keyboardType: TextInputType.visiblePassword,
+          style: AppType.mono(size: 13, color: scheme.onSurface),
           onChanged: (_) => setState(() => _error = null),
-          decoration: InputDecoration(
+          decoration: sheetInputDecoration(
+            context,
             hintText: widget.configured ? '••••••••' : 'sk-…',
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
                   tooltip: l10n.commonPaste,
-                  icon: const Icon(AppIcons.paste, size: 20),
+                  icon: const Icon(AppIcons.paste, size: 17.5),
                   onPressed: widget.writable && !_busy ? () => unawaited(_paste()) : null,
                 ),
                 IconButton(
                   tooltip: _obscure ? l10n.engineFieldShow : l10n.commonHide,
-                  icon: Icon(_obscure ? AppIcons.showSecret : AppIcons.hideSecret, size: 20),
+                  icon: Icon(_obscure ? AppIcons.showSecret : AppIcons.hideSecret, size: 17.5),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ],
@@ -1170,18 +1439,20 @@ class _ListFieldSheetState extends ConsumerState<ListFieldSheet> {
               if (_error != null) setState(() => _error = null);
             },
             onSubmitted: (_) => unawaited(_add(items)),
-            decoration: InputDecoration(
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13.5),
+            decoration: sheetInputDecoration(
+              context,
               hintText: widget.placeholder ?? l10n.engineFieldAddItem(widget.itemLabel ?? l10n.engineFieldItem),
               suffixIcon: IconButton(
                 tooltip: l10n.commonAdd,
-                icon: Icon(AppIcons.addEntry, color: colors.textTertiary),
+                icon: Icon(AppIcons.addEntry, size: 19, color: colors.textTertiary),
                 onPressed: () => unawaited(_add(items)),
               ),
             ),
           ),
           SheetHelper(error: _error),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
       ],
     );
   }
@@ -1196,13 +1467,13 @@ class RemoveKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 32,
+    dimension: 28,
     child: IconButton(
       tooltip: tooltip,
       padding: EdgeInsets.zero,
       visualDensity: VisualDensity.compact,
       color: DshColors.of(context).textTertiary,
-      icon: const Icon(AppIcons.close, size: 20),
+      icon: const Icon(AppIcons.close, size: 15.5),
       onPressed: onPressed,
     ),
   );
@@ -1310,7 +1581,8 @@ class _DictFieldSheetState extends ConsumerState<DictFieldSheet> {
                 key: const ValueKey('dict-key'),
                 controller: _key,
                 autocorrect: false,
-                decoration: InputDecoration(hintText: l10n.commonName),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13.5),
+                decoration: sheetInputDecoration(context, hintText: l10n.commonName),
               ),
             ),
             const SizedBox(width: 8),
@@ -1319,20 +1591,21 @@ class _DictFieldSheetState extends ConsumerState<DictFieldSheet> {
                 key: const ValueKey('dict-value'),
                 controller: _value,
                 autocorrect: false,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13.5),
                 onSubmitted: (_) => unawaited(_add(entries)),
-                decoration: InputDecoration(hintText: l10n.engineFieldValue),
+                decoration: sheetInputDecoration(context, hintText: l10n.engineFieldValue),
               ),
             ),
             const SizedBox(width: 4),
             IconButton(
               tooltip: l10n.commonAdd,
-              icon: Icon(AppIcons.addEntry, color: DshColors.of(context).textTertiary),
+              icon: Icon(AppIcons.addEntry, size: 19, color: DshColors.of(context).textTertiary),
               onPressed: () => unawaited(_add(entries)),
             ),
           ],
         ),
         SheetHelper(error: _error),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
       ],
     );
   }
@@ -1581,10 +1854,12 @@ class _ObjectItemPageState extends State<_ObjectItemPage> {
             TextField(
               controller: _controllerFor(key),
               autocorrect: false,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13.5),
               keyboardType: kind == FieldKind.number
                   ? const TextInputType.numberWithOptions(decimal: true)
                   : TextInputType.text,
-              decoration: InputDecoration(
+              decoration: sheetInputDecoration(
+                context,
                 hintText: node.effective.meta.defaultValue == null ? null : '${node.effective.meta.defaultValue}',
                 errorText: _errors[key],
               ),
@@ -1615,18 +1890,29 @@ String compactJson(Object? value) {
 Future<void> showValueSheet(BuildContext context, {required String title, required Object? value}) =>
     showFieldSheet<void>(
       context,
-      (sheet) => FieldSheetFrame(
-        title: title,
-        children: [
-          SheetCard(
-            padding: const EdgeInsets.all(16),
-            child: SelectableText(
-              const JsonEncoder.withIndent('  ').convert(value),
-              style: AppType.monoLabel(color: Theme.of(sheet).colorScheme.onSurface).copyWith(height: 1.6),
+      (sheet) {
+        final theme = Theme.of(sheet);
+        final accent = DshSurfaces.of(sheet).accent;
+        final syntax = DshThemeStyle.of(sheet).syntax;
+        final pretty = const JsonEncoder.withIndent('  ').convert(value);
+        final span = highlightCode(
+          pretty,
+          'json',
+          theme.brightness,
+          style: AppType.monoSmall(color: theme.colorScheme.onSurface).copyWith(height: 1.55),
+          accent: accent,
+          syntax: syntax,
+        );
+        return FieldSheetFrame(
+          title: title,
+          children: [
+            SheetCard(
+              padding: const EdgeInsets.all(14),
+              child: SelectableText.rich(span),
             ),
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
+            const SizedBox(height: 12),
+          ],
+        );
+      },
       dismissal: SheetDismissal.drag,
     );

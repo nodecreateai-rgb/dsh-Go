@@ -100,10 +100,14 @@ class FeatureNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+    padding: const EdgeInsets.fromLTRB(22, 7, 22, 0),
     child: Text(
       text,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        fontSize: 11.5,
+        height: 1.48,
+        color: DshColors.of(context).textTertiary,
+      ),
     ),
   );
 }

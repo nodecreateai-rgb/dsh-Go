@@ -172,4 +172,35 @@ void main() {
       expect(markdown, isNot(contains('PRIVATE_NATIVE_DETAIL')));
     });
   }
+
+  test('iOS diagnostics omit Android accessibility lines', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return {
+        'enabled': true,
+        'bridgeListening': true,
+        'a11y': {'enabled': false, 'serviceConnected': false},
+      };
+    });
+    final collected = await collect();
+    final iosSnapshot = DiagnosticsSnapshot(
+      at: collected.at,
+      status: collected.status,
+      settings: collected.settings,
+      connection: collected.connection,
+      native: NativeDiagnostics(
+        app: collected.native.app,
+        device: const {'manufacturer': 'Apple', 'model': 'iPhone17,3', 'osVersion': 'iOS 27.0.1'},
+        manifest: collected.native.manifest,
+        evidence: collected.native.evidence,
+      ),
+      phone: collected.phone,
+      performance: collected.performance,
+      appErrors: collected.appErrors,
+      engineLog: collected.engineLog,
+      failureLog: collected.failureLog,
+    );
+    final markdown = diagnosticsMarkdown(iosSnapshot);
+    expect(markdown, contains('iOS 通道：不使用 Android 无障碍服务'));
+    expect(markdown, isNot(contains('无障碍开关')));
+  });
 }

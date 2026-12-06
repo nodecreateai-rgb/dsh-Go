@@ -5,6 +5,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,9 +29,11 @@ import 'companion_backdrop.dart';
 const companionEdge = 12.0;
 const _barHeight = 44.0;
 
-// Over her stage (companion_page.dart): every glass here but the log's close
-// button sits in one BackdropGroup and shares one backdrop read between them
-// (`grouped: true`). They never overlap one another, so it looks the same.
+// Over her stage (companion_page.dart): on non-iOS platforms, every glass here
+// except the log's close button shares one BackdropGroup read (`grouped: true`).
+// On iOS Impeller, grouped backdrop filters over a WKWebView platform view
+// produce vertical fracture seams (#1685), so iOS blurs each surface independently.
+bool get companionGroupedGlass => defaultTargetPlatform != TargetPlatform.iOS;
 
 /// High-legibility glass behind her words, invitations, and the input: adapts to
 /// both dark and light room themes while staying readable over bright backdrops.
@@ -83,7 +86,7 @@ class CompanionRoundButton extends StatelessWidget {
       child: GlassSurface(
         tier: GlassTier.chrome,
         style: style,
-        grouped: grouped,
+        grouped: grouped && companionGroupedGlass,
         circle: true,
         child: SizedBox.square(
           dimension: _barHeight,
@@ -157,7 +160,7 @@ class CompanionNamePlate extends StatelessWidget {
 
     final plate = GlassSurface(
       tier: GlassTier.chrome,
-      grouped: true,
+      grouped: companionGroupedGlass,
       stadium: true,
       child: SizedBox(
         height: _barHeight,
@@ -342,7 +345,7 @@ class CompanionSpeech extends StatelessWidget {
           style: baseGlass.copyWith(
             hairline: scheme.primary.withValues(alpha: dark ? 0.34 : 0.24),
           ),
-          grouped: true,
+          grouped: companionGroupedGlass,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(20),
             topRight: Radius.circular(20),
@@ -410,7 +413,7 @@ class CompanionSpeech extends StatelessWidget {
           child: GlassSurface(
             tier: GlassTier.card,
             style: cardStyle,
-            grouped: true,
+            grouped: companionGroupedGlass,
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(24),
               topRight: Radius.circular(24),
@@ -672,7 +675,7 @@ class CompanionPill extends StatelessWidget {
     final pill = GlassSurface(
       tier: GlassTier.pill,
       style: companionDeepGlass(context),
-      grouped: true,
+      grouped: companionGroupedGlass,
       stadium: true,
       padding: EdgeInsets.fromLTRB(9, 7, onTap == null ? 14 : 11, 7),
       child: Row(
@@ -803,7 +806,7 @@ class CompanionInvite extends StatelessWidget {
               child: GlassSurface(
                 tier: GlassTier.card,
                 style: companionDeepGlass(context),
-                grouped: true,
+                grouped: companionGroupedGlass,
                 borderRadius: BorderRadius.circular(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1073,7 +1076,7 @@ class CompanionComposer extends StatelessWidget {
     return GlassSurface(
       tier: GlassTier.chrome,
       style: style,
-      grouped: true,
+      grouped: companionGroupedGlass,
       borderRadius: BorderRadius.circular(_keySize / 2 + _keyInset),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, _keyInset, _keyInset, _keyInset),

@@ -113,7 +113,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
     final code = view?.command ?? (view?.path == null ? null : view!.path);
     final description = view?.arg('description')?.trim();
     final reason = _reason(l10n.localeName);
-    const button = Size(0, 44);
+    const button = Size(0, 40);
 
     return ChatCard(
       icon: AppIcons.approval,
@@ -143,7 +143,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                   style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
                 ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -151,18 +151,20 @@ class _ApprovalCardState extends State<ApprovalCard> {
                       onPressed: _busy == null ? () => _respond(ApprovalDecision.reject) : null,
                       style: OutlinedButton.styleFrom(
                         minimumSize: button,
+                        shape: Squircle.border(11),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        side: BorderSide(color: colors.outline.withValues(alpha: 0.5)),
+                        side: BorderSide(color: colors.outline.withValues(alpha: 0.45)),
                       ),
                       child: _BusySwap(busy: _busy == ApprovalDecision.reject, child: Text(l10n.chatDecline)),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
                       onPressed: _busy == null ? () => _respond(ApprovalDecision.allowOnce) : null,
                       style: FilledButton.styleFrom(
                         minimumSize: button,
+                        shape: Squircle.border(11),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       child: _BusySwap(

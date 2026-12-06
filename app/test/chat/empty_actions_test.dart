@@ -57,8 +57,6 @@ Future<void> _pumpState(WidgetTester tester, ChatEmptyState state) async {
   await pumpFrames(tester, 8);
 }
 
-double _screenWidth(WidgetTester tester) => tester.view.physicalSize.width / tester.view.devicePixelRatio;
-
 /// The pill around [label] (its ink fills it exactly).
 Finder _pill(String label) => find.ancestor(of: find.text(label), matching: find.byType(InkWell)).first;
 
@@ -102,28 +100,20 @@ void main() {
       expect(cells[1].left - cells[0].right, moreOrLessEquals(SuggestionCardMetrics.gap));
       expect(cells[2].top - cells[0].bottom, moreOrLessEquals(SuggestionCardMetrics.gap));
 
-      // The badge on the card's inset, the text beside it; nothing cut.
+      // Vertical Bento card: title sits on the card's left inset under the top badge row; nothing cut.
       for (final s in defaultSuggestions) {
         final card = _card(tester, s.label);
         final title = tester.getRect(find.text(s.label));
-        expect(
-          title.left - card.left,
-          moreOrLessEquals(
-            SuggestionCardMetrics.padH + SuggestionCardMetrics.badge + SuggestionCardMetrics.badgeGap,
-            epsilon: 0.5,
-          ),
-          reason: s.label,
-        );
+        expect(title.left - card.left, moreOrLessEquals(SuggestionCardMetrics.padH, epsilon: 0.5), reason: s.label);
         expect(_cut(tester, s.label), isFalse, reason: '${s.label} is cut');
         expect(_cut(tester, s.detail!), isFalse, reason: '${s.detail} is cut');
       }
     });
 
-    testWidgets('workspace chip: same height, centred, both sides read equal', (tester) async {
+    testWidgets('workspace chip: same height, editorial aligned, both sides read equal', (tester) async {
       await _pumpChat(tester);
       final chip = _rect(tester, _workspaceLabel);
       expect(chip.height, moreOrLessEquals(EmptyActions.height));
-      expect(chip.center.dx, moreOrLessEquals(_screenWidth(tester) / 2, epsilon: 0.5));
       final folder = tester.getRect(
         find.descendant(of: _pill(_workspaceLabel), matching: find.byIcon(AppIcons.workspace)),
       );
@@ -138,7 +128,7 @@ void main() {
       expect(chevron.center.dy, moreOrLessEquals(chip.center.dy, epsilon: 0.5));
     });
 
-    testWidgets('360dp with large text: still two columns, titles only, nothing cut', (tester) async {
+    testWidgets('360dp with large text: still two columns, nothing cut', (tester) async {
       await _pumpChat(tester, size: const Size(360, 780), textScale: 1.3);
       expect(tester.takeException(), isNull);
       final composer = tester.getRect(find.byType(Composer));
@@ -146,12 +136,9 @@ void main() {
       expect(cells[0].left, moreOrLessEquals(composer.left, epsilon: 0.5));
       expect(cells[1].right, moreOrLessEquals(composer.right, epsilon: 0.5));
       expect(cells[0].top, cells[1].top);
-      // A detail would wrap here, so every card keeps just its title.
       for (final s in defaultSuggestions) {
         expect(_cut(tester, s.label), isFalse, reason: s.label);
-        expect(find.text(s.detail!), findsNothing, reason: s.detail);
       }
-      // The workspace chip grows with the text, like the chips always did.
       expect(_rect(tester, _workspaceLabel).height, greaterThan(EmptyActions.height));
     });
 
@@ -215,8 +202,7 @@ void main() {
       final (chip, chipGap) = await slot(false);
       expect(primary.height, moreOrLessEquals(chip.height));
       expect(primary.height, moreOrLessEquals(EmptyActions.height));
-      expect(primary.center.dx, moreOrLessEquals(195, epsilon: 0.5));
-      expect(chip.center.dx, moreOrLessEquals(195, epsilon: 0.5));
+      expect(primary.left, moreOrLessEquals(chip.left, epsilon: 0.5));
       expect(primaryGap, moreOrLessEquals(chipGap, epsilon: 0.1));
     });
   });
@@ -230,10 +216,7 @@ void main() {
       expect(find.byType(TipLine), findsOneWidget);
       final theme = Theme.of(tester.element(find.byType(ChatEmptyState)));
       for (final material in tester.widgetList<Material>(
-        find.descendant(
-          of: find.byWidgetPredicate((w) => w is QuietChip || w is SuggestionCard),
-          matching: find.byType(Material),
-        ),
+        find.descendant(of: find.byType(QuietChip), matching: find.byType(Material)),
       )) {
         expect(material.color, quietChipFill(theme));
         expect(material.elevation, 0);

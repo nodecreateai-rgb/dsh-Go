@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../companion/companion_float.dart';
+import '../../companion/companion_residency.dart';
 import '../../companion/companion_state.dart';
 import '../../l10n/l10n.dart';
 import '../../pets/overlay_channel.dart';
@@ -143,7 +144,9 @@ class _OverlayRendererTile extends ConsumerWidget {
     final running = ref.watch(companionFloatProvider);
     final fallback = ref.watch(petOverlayProvider.select((s) => s.companionFallback));
     final name = ref.watch(companionNameProvider);
-    final selected = ref.watch(petPrefsProvider.select((p) => p.overlayRenderer)) == PetOverlayRenderer.companion;
+    final resident = ref.watch(companionResidencyProvider.select((s) => s.enabled));
+    final selected =
+        resident || ref.watch(petPrefsProvider.select((p) => p.overlayRenderer)) == PetOverlayRenderer.companion;
     final available = availability is AsyncData<String?> && availability.value == null;
     final reason = availability.hasError ? 'companion_storage' : availability.asData?.value ?? running.problem;
     final failed = selected && reason == null && fallback && !running.loading;
@@ -185,7 +188,12 @@ class _OverlayRendererTile extends ConsumerWidget {
       ],
       selected: selected ? PetOverlayRenderer.companion : PetOverlayRenderer.pixel,
       onChanged: selected || available
-          ? (value) => unawaited(ref.read(petPrefsProvider.notifier).setOverlayRenderer(value))
+          ? (value) {
+              unawaited(ref.read(petPrefsProvider.notifier).setOverlayRenderer(value));
+              if (value == PetOverlayRenderer.pixel && ref.read(companionResidencyProvider).enabled) {
+                unawaited(ref.read(companionResidencyProvider.notifier).setEnabled(false));
+              }
+            }
           : null,
     );
   }
@@ -199,8 +207,9 @@ class _OverlayFramingTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final prefs = ref.watch(petPrefsProvider);
+    final resident = ref.watch(companionResidencyProvider.select((s) => s.enabled));
     return ExpandReveal(
-      open: prefs.overlayRenderer == PetOverlayRenderer.companion,
+      open: resident || prefs.overlayRenderer == PetOverlayRenderer.companion,
       child: SettingsSegmentTile<PetOverlayFraming>(
         spot: Spots.petOverlayFraming,
         subtitle: l10n.botsPetOverlayFramingHint,

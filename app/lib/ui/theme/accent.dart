@@ -122,26 +122,26 @@ class AppAccent {
 
   // ══ 预设 ══════════════════════════════════════════════════════════════
 
-  /// 默认:雾蓝。DeepSeek 色相,低彩度。
+  /// 默认:极净钴蓝 (Electric Cobalt on Studio Porcelain / Obsidian).
   static const mist = AppAccent(
     id: 'mist',
-    seed: Color(0xFF4B67B4),
-    pressed: Color(0xFF3D569D),
-    container: Color(0xFFDEE8FF),
-    onContainer: Color(0xFF213262),
-    bubble: Color(0xFFD9E4FD),
-    glow: Color(0xFFABC3FC),
-    seedDark: Color(0xFF97B1F0),
-    pressedDark: Color(0xFF859EDC),
-    onSeedDark: Color(0xFF121C34),
-    containerDark: Color(0xFF2E3C5F),
-    onContainerDark: Color(0xFFD8E1F6),
-    bubbleDark: Color(0xFF293144),
-    glowDark: Color(0xFF51679D),
+    seed: Color(0xFF2563EB),
+    pressed: Color(0xFF1D4ED8),
+    container: Color(0xFFE8F0FE),
+    onContainer: Color(0xFF173A8A),
+    bubble: Color(0xFFEAF0FE),
+    glow: Color(0xFF93C5FD),
+    seedDark: Color(0xFF60A5FA),
+    pressedDark: Color(0xFF3B82F6),
+    onSeedDark: Color(0xFF081428),
+    containerDark: Color(0xFF1D335B),
+    onContainerDark: Color(0xFFDBEAFE),
+    bubbleDark: Color(0xFF1F2B44),
+    glowDark: Color(0xFF2563EB),
     tintHue: NeutralTones.baseHue,
     tintChroma: 1,
-    haze: Color(0xFFD5CBEB),
-    hazeDark: Color(0xFF514765),
+    haze: Color(0xFFDDD6FE),
+    hazeDark: Color(0xFF3B2F63),
   );
 
   /// 黛青:墨蓝偏青(238°),比雾蓝沉一档(L 0.47),彩度收到 0.085。
@@ -334,7 +334,7 @@ class AppAccent {
   // ══ 现推:自定义、跟随壁纸 ═══════════════════════════════════════════
 
   /// 强调彩度上限:再高就不"静"了(雾蓝 0.125)。
-  static const maxChroma = 0.13;
+  static const maxChroma = 0.22;
 
   /// 色相条、推荐色的明度(与雾蓝相同)。
   static const lightSeedL = 0.53;

@@ -188,15 +188,15 @@ class _AppPageState extends State<AppPage> {
       header = hero;
     } else if (widget.showLargeTitle) {
       header = Padding(
-        padding: const EdgeInsets.fromLTRB(24, 6, 24, 20),
+        padding: const EdgeInsets.fromLTRB(24, 2, 24, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(header: true, namesRoute: true, child: Text(widget.title, style: theme.textTheme.headlineLarge)),
             if (widget.subtitle case final subtitle?) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               DefaultTextStyle.merge(
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant),
                 child: subtitle,
               ),
             ],
@@ -344,7 +344,7 @@ class GlassIconButton extends StatelessWidget {
     this.grouped = true,
     this.tier = GlassTier.chrome,
     this.size = 44,
-    this.iconSize = 22,
+    this.iconSize = 16.5,
     this.badge,
   });
 
@@ -367,15 +367,22 @@ class GlassIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
+    // Keep the outer 44dp hit target comfortable while rendering a sleek 36dp
+    // sculptural glass squircle inside so sub-page nav bars feel airy & refined.
+    final inset = size >= 42 ? 4.0 : 0.0;
+    final visual = size - inset * 2;
     Widget button = SizedBox.square(
       dimension: size,
-      child: GlassSurface(
-        tier: tier,
-        circle: true,
-        grouped: grouped,
-        onTap: onPressed,
-        child: Center(
-          child: Icon(icon, size: iconSize, color: enabled ? scheme.onSurface : DshColors.of(context).textDisabled),
+      child: Padding(
+        padding: EdgeInsets.all(inset),
+        child: GlassSurface(
+          tier: tier,
+          borderRadius: BorderRadius.all(Radius.circular(visual * 0.30)),
+          grouped: grouped,
+          onTap: onPressed,
+          child: Center(
+            child: Icon(icon, size: iconSize, color: enabled ? scheme.onSurface : DshColors.of(context).textDisabled),
+          ),
         ),
       ),
     );

@@ -33,13 +33,16 @@ String redactRemoteTokens(String text) => text.replaceAll(RegExp(r'token=[^\s&#]
 /// Single-quotes [value] for POSIX sh.
 String shQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
 
-/// `sh -lc '<script>'`: works under bash, zsh, fish and busybox accounts alike.
+/// `sh -lc '<script>'` for simple scripts, or a quote- and backslash-free
+/// base64 pipeline for scripts containing `'` or `\`: works under bash, zsh,
+/// fish, busybox and Windows OpenSSH (where `CreateProcess` argv parsing
+/// strips `'\\'`-escaped backslashes before the shell runs, #2946).
 String loginShell(String script) {
-  // Unlike POSIX sh, fish interprets \\ and \' inside single quotes. Keep
-  // both backslashes and quotes outside quoted spans so the account shell
-  // passes the same script to sh, including its nested trap quoting.
-  final escaped = script.replaceAllMapped(RegExp(r"['\\]"), (match) => "'\\${match[0]}'");
-  return "sh -lc '$escaped'";
+  if (!script.contains("'") && !script.contains('\\')) {
+    return "sh -lc '$script'";
+  }
+  final payload = base64Encode(utf8.encode(script));
+  return 'printf %s $payload | base64 -d | sh -l -s';
 }
 
 /// Runs scripts with the local `/bin/sh` (tests, and a "remote" that is this

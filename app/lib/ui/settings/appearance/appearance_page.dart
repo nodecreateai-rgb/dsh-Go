@@ -20,6 +20,7 @@ import '../../../ui_config/ui_config.dart';
 import '../../../wallpaper/wallpaper_import.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/pressable.dart';
+import '../../pets/pet_settings_page.dart';
 import '../../shell/page_frame.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
@@ -129,6 +130,7 @@ class AppearancePage extends ConsumerWidget {
             title: AppLocale.isEnglish ? 'Theme Packs & Workshop' : '主题包与创意工坊',
             children: const [ThemePacksSection()],
           ),
+        const SettingsSection(children: [PetEntryTile(tinted: false)]),
       ],
     );
   }

@@ -22,6 +22,7 @@ class PhoneOperatorToolOutput {
     this.postScreenConfirmed = false,
     this.readRestricted = false,
     this.sensitiveWriteAcknowledged = false,
+    this.partialInputAcknowledgedOn,
     this.writeNotDispatched = false,
     this.screenBodyOffset,
     this.targetSensitive,
@@ -35,6 +36,7 @@ class PhoneOperatorToolOutput {
   final Map<Object?, Object?>? planResult;
   final bool userInterjected, postScreenConfirmed, readRestricted;
   final bool sensitiveWriteAcknowledged, writeNotDispatched;
+  final String? partialInputAcknowledgedOn;
   final bool? targetSensitive, expectMetAtDispatch;
   final List<String> userInterjections;
   String get directNotice => userInterjections.map((text) => '用户插话：「$text」').join('\n\n'); // l10n:keep native receipt
@@ -401,7 +403,7 @@ class PhoneOperatorLegacy {
         String? interjection;
         if (step.action == 'collect' && !output.isError) {
           // PhoneCore may prepend several quoted user messages to the completed collection.
-          final header = RegExp(r'^(?:(用户插话：「[\s\S]*」)\n\n)?((收集到 \d+ 条（翻了 \d+ 页)，停下原因：[^\n]*）：)(?:\n|$)')
+          final header = RegExp(r'^(?:(用户插话：「[\s\S]*」)\n\n)?((收集到 \d+ 条（(?:读取|翻了) \d+ 页)，停下原因：[^\n]*）：)(?:\n|$)')
               .firstMatch(output.text);
           if (header != null) {
             interjection = header[1];

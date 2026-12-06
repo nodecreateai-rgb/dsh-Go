@@ -477,12 +477,17 @@ class _CodeBlockState extends State<CodeBlock> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
-    final brightness = Theme.of(context).brightness;
     final accent = DshSurfaces.of(context).accent;
-    final code = _trimmedCode;
     final themeStyle = DshThemeStyle.of(context);
+    // Signature Studio Dark Code Editor Card in default theme (even in light mode).
+    final studioDark = themeStyle.pack == null && !widget.embedded;
+    final brightness = studioDark ? Brightness.dark : theme.brightness;
+    final codeDsh = studioDark ? DshColors.forAccent(Brightness.dark, accent) : dsh;
+    final code = _trimmedCode;
     final syntax = themeStyle.syntax;
-    final baseStyle = widget.dense ? AppType.monoSmall(color: dsh.codeWellFg) : AppType.mono(color: dsh.codeWellFg);
+    final baseStyle = widget.dense
+        ? AppType.monoSmall(color: codeDsh.codeWellFg)
+        : AppType.mono(color: codeDsh.codeWellFg);
     final style = themeStyle.pack == null ? baseStyle : themeStyle.codeTextStyle(baseStyle);
 
     final diff = !widget.showLineNumbers && normalizedLanguage(widget.language) == 'diff';
@@ -594,107 +599,191 @@ class _CodeBlockState extends State<CodeBlock> {
     if (widget.embedded) return body;
 
     final label = widget.language?.trim();
-    final codeRadius = themeStyle.pack == null ? AppShape.md : themeStyle.codeRadius;
+    final codeRadius = themeStyle.pack == null ? 14.0 : themeStyle.codeRadius;
     final codeBorderRadius = themeStyle.pack == null
-        ? AppShape.radiusMd
+        ? const BorderRadius.all(Radius.circular(14))
         : BorderRadius.all(Radius.circular(codeRadius));
     final codeStyle = themeStyle.components.codeBlockStyle;
-    // In a reply that is itself a card, the block drops its own outline:
-    // one frame, not two. A frame-only block then needs the well's fill.
     final framed =
         themeStyle.pack != null &&
         MarkdownReplyScope.of(context) &&
         (themeStyle.components.assistantStyle == ThemeAssistantStyle.card ||
             themeStyle.components.assistantStyle == ThemeAssistantStyle.quote ||
             themeStyle.components.assistantStyle == ThemeAssistantStyle.glass);
-    final boxFill = switch (codeStyle) {
-      ThemeCodeBlockStyle.well => dsh.codeWellBg,
-      ThemeCodeBlockStyle.outlined when framed => dsh.codeWellBg,
-      ThemeCodeBlockStyle.outlined => colors.surface.withValues(alpha: 0.72),
-      ThemeCodeBlockStyle.card => DshSurfaces.of(context).card.fallbackFill,
-    };
-    final headerFill = switch (codeStyle) {
-      _ when themeStyle.components.codeHeaderStyle == ThemeCodeHeaderStyle.plain => Colors.transparent,
-      ThemeCodeBlockStyle.well => dsh.codeWellHeader,
-      ThemeCodeBlockStyle.outlined => dsh.codeWellHeader.withValues(alpha: 0.45),
-      ThemeCodeBlockStyle.card => dsh.codeWellHeader.withValues(alpha: 0.7),
-    };
-    final boxBorderColor = codeStyle == ThemeCodeBlockStyle.outlined ? colors.outlineVariant : dsh.codeWellBorder;
+    final boxFill = studioDark
+        ? const Color(0xFF111520)
+        : switch (codeStyle) {
+            ThemeCodeBlockStyle.well => dsh.codeWellBg,
+            ThemeCodeBlockStyle.outlined when framed => dsh.codeWellBg,
+            ThemeCodeBlockStyle.outlined => colors.surface.withValues(alpha: 0.72),
+            ThemeCodeBlockStyle.card => DshSurfaces.of(context).card.fallbackFill,
+          };
+    final headerFill = studioDark
+        ? const Color(0xFF181E2E)
+        : switch (codeStyle) {
+            _ when themeStyle.components.codeHeaderStyle == ThemeCodeHeaderStyle.plain => Colors.transparent,
+            ThemeCodeBlockStyle.well => dsh.codeWellHeader,
+            ThemeCodeBlockStyle.outlined => dsh.codeWellHeader.withValues(alpha: 0.45),
+            ThemeCodeBlockStyle.card => dsh.codeWellHeader.withValues(alpha: 0.7),
+          };
+    final boxBorderColor = studioDark
+        ? const Color(0xFF273046)
+        : (codeStyle == ThemeCodeBlockStyle.outlined ? colors.outlineVariant : dsh.codeWellBorder);
     final boxBorderWidth = themeStyle.pack == null
-        ? 0.5
+        ? 0.75
         : (codeStyle == ThemeCodeBlockStyle.outlined
               ? themeStyle.borderWidth.clamp(1.0, 2.0)
               : themeStyle.borderWidth.clamp(0.5, 2.0));
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: boxFill,
-          shape: themeStyle.shapeFor(
-            codeBorderRadius,
-            framed ? BorderSide.none : BorderSide(color: boxBorderColor, width: boxBorderWidth),
-          ),
+    final dark = studioDark || theme.brightness == Brightness.dark;
+    final headerTextColor = studioDark ? const Color(0xFFA8B3C8) : colors.onSurfaceVariant;
+    final accentDot = studioDark ? const Color(0xFF60A5FA) : colors.primary;
+
+    Widget card = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: boxFill,
+        shape: themeStyle.shapeFor(
+          codeBorderRadius,
+          framed ? BorderSide.none : BorderSide(color: boxBorderColor, width: boxBorderWidth),
         ),
-        child: themeStyle.clipFor(
-          codeRadius,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 标题条:左边语言名、右边「复制」,两端各留 16(复制键自带 8
-              // 的点按边,所以条的右内边距是 8)。
-              ColoredBox(
-                color: headerFill,
-                child: SizedBox(
-                  height: math.max(36, _headerButtonHeight(context) + 8),
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 16),
-                      if (_mermaid) ...[
-                        Icon(AppIcons.diagram, size: 14, color: colors.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: Text(
-                          _mermaid
-                              ? l10n.chatMermaidChart
-                              : label == null || label.isEmpty
-                              ? 'text'
-                              : label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _mermaid
-                              ? theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant, fontSize: 12)
-                              : AppType.monoLabel(color: colors.onSurfaceVariant),
+        shadows: framed
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xFF0A0E17).withValues(alpha: studioDark ? 0.16 : (dark ? 0.22 : 0.05)),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: themeStyle.clipFor(
+        codeRadius,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ColoredBox(
+              color: headerFill,
+              child: SizedBox(
+                height: math.max(36, _headerButtonHeight(context) + 8),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 12),
+                    if (studioDark) ...[
+                      // Subtle studio editor dots.
+                      for (final dot in const [Color(0xFFEF4444), Color(0xFFF59E0B), Color(0xFF22C55E)])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 5),
+                          child: SizedBox.square(
+                            dimension: 6.5,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(color: dot.withValues(alpha: 0.72), shape: BoxShape.circle),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 5),
+                    ],
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: studioDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : colors.onSurface.withValues(alpha: dark ? 0.07 : 0.05),
+                            borderRadius: const BorderRadius.all(Radius.circular(6)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_mermaid) ...[
+                                  Icon(AppIcons.diagram, size: 12.5, color: accentDot),
+                                  const SizedBox(width: 4),
+                                ] else if (!studioDark) ...[
+                                  SizedBox.square(
+                                    dimension: 5,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: accentDot.withValues(alpha: 0.8),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    _mermaid
+                                        ? l10n.chatMermaidChart
+                                        : label == null || label.isEmpty
+                                        ? 'text'
+                                        : label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _mermaid
+                                        ? theme.textTheme.labelSmall?.copyWith(
+                                            color: headerTextColor,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                          )
+                                        : AppType.mono(
+                                            size: 11.5,
+                                            weight: FontWeight.w600,
+                                            color: headerTextColor,
+                                            height: 1.2,
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      if (widget.replyActions && _mermaid)
-                        _HeaderButton(
-                          icon: AppIcons.preview,
-                          label: l10n.chatPreview,
-                          onTap: () => Navigator.of(context).push(MermaidPreviewPage.route(source: code)),
-                        )
-                      else if (widget.replyActions)
-                        _wrapControl(l10n),
-                      _copyButton,
-                      const SizedBox(width: 8),
-                    ],
-                  ),
+                    ),
+                    if (widget.replyActions && _mermaid)
+                      _HeaderButton(
+                        icon: AppIcons.preview,
+                        label: l10n.chatPreview,
+                        onTap: () => Navigator.of(context).push(MermaidPreviewPage.route(source: code)),
+                      )
+                    else if (widget.replyActions)
+                      _wrapControl(l10n),
+                    _copyButton,
+                    const SizedBox(width: 6),
+                  ],
                 ),
               ),
-              body,
-            ],
-          ),
+            ),
+            if (themeStyle.components.codeHeaderStyle != ThemeCodeHeaderStyle.plain)
+              Divider(height: 0.5, thickness: 0.5, color: boxBorderColor),
+            body,
+          ],
         ),
       ),
     );
+    if (studioDark && theme.brightness != Brightness.dark) {
+      card = Theme(
+        data: theme.copyWith(
+          brightness: Brightness.dark,
+          colorScheme: DshPalette.darkScheme(accent),
+          extensions: [
+            codeDsh,
+            DshSurfaces.dark(accent, blurEnabled: DshSurfaces.of(context).blurEnabled),
+            themeStyle,
+          ],
+        ),
+        child: card,
+      );
+    }
+    return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: card);
   }
 }
 
-/// 标题条上带字的按钮高:28,字号放大时跟着长,字不被裁。
-double _headerButtonHeight(BuildContext context) => math.max(28, MediaQuery.textScalerOf(context).scale(12) * 1.35 + 8);
+/// 标题条上带字的按钮高:26,字号放大时跟着长,字不被裁。
+double _headerButtonHeight(BuildContext context) => math.max(26, MediaQuery.textScalerOf(context).scale(11.5) * 1.3 + 8);
 
-/// 代码井标题条上的小按钮(「自动换行」开关、「预览」):28 高、与「复制」
-/// 同一套留白;只有图标时是 28 的方形点按区。
+/// 代码井标题条上的小按钮(「自动换行」开关、「预览」):26 高、与「复制」
+/// 同一套留白;只有图标时是 26 的方形点按区。
 class _HeaderButton extends StatelessWidget {
   const _HeaderButton({required this.icon, required this.onTap, this.label, this.tooltip, this.selected = false});
 
@@ -719,18 +808,25 @@ class _HeaderButton extends StatelessWidget {
         builder: (context, animatedColor, _) {
           final ink = animatedColor ?? color;
           return SizedBox(
-            height: text == null ? 28 : _headerButtonHeight(context),
-            width: text == null ? 28 : null,
+            height: text == null ? 26 : _headerButtonHeight(context),
+            width: text == null ? 26 : null,
             child: text == null
-                ? Icon(icon, size: 16, color: ink)
+                ? Icon(icon, size: 14.5, color: ink)
                 : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(icon, size: 14, color: ink),
+                        Icon(icon, size: 13, color: ink),
                         const SizedBox(width: 4),
-                        Text(text, style: theme.textTheme.labelSmall?.copyWith(color: ink, fontSize: 12)),
+                        Text(
+                          text,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: ink,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -832,7 +928,7 @@ class _CopyButton extends StatelessWidget {
           child: SizedBox(
             height: _headerButtonHeight(context),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 7),
               child: SmoothSize(
                 duration: AppMotion.of(context, AppMotion.quick),
                 curve: AppMotion.std,
@@ -844,13 +940,17 @@ class _CopyButton extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (copied && AppMotion.fluid(context))
-                        DrawnCheck(size: 14, color: color)
+                        DrawnCheck(size: 13, color: color)
                       else
-                        Icon(copied ? AppIcons.done : AppIcons.copy, size: 14, color: color),
+                        Icon(copied ? AppIcons.done : AppIcons.copy, size: 13, color: color),
                       const SizedBox(width: 4),
                       Text(
                         copied ? l10n.commonCopied : l10n.commonCopy,
-                        style: theme.textTheme.labelSmall?.copyWith(color: color, fontSize: 12),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: color,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ],
                   ),

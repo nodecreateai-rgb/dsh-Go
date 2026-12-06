@@ -217,4 +217,41 @@ void main() {
     await _settle(tester);
     expect(container.read(drawerSelectionProvider), isNull);
   });
+
+  testWidgets('folder can be deleted from 编辑文件夹 and 管理文件夹 with confirmation (#2872)', (tester) async {
+    final (_, container) = await _start(
+      tester,
+      prefs: storedView(
+        const DrawerView(
+          loaded: true,
+          folders: [
+            DrawerFolder(id: 'f1', name: '工作', sessionIds: ['s1']),
+            DrawerFolder(id: 'f2', name: '测试', sessionIds: ['s2']),
+          ],
+        ),
+      ),
+    );
+    // Delete f1 from 管理文件夹 -> tap row -> 编辑文件夹 -> 删除文件夹.
+    await tester.tap(find.byType(DrawerViewButton));
+    await _settle(tester);
+    await tester.tap(find.text('管理文件夹'));
+    await _settle(tester);
+    await tester.tap(find.text('工作').last);
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('folder-editor-delete')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('folder-delete-confirmation')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('folder-delete-confirm')));
+    await _settle(tester);
+    expect(container.read(drawerViewProvider).folders.map((f) => f.id), ['f2']);
+    expect(_tile('修复登录按钮'), findsOneWidget);
+
+    // Delete f2 directly from 管理文件夹's row delete button.
+    await tester.tap(find.byKey(const ValueKey('manage-folder-delete-f2')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('folder-delete-confirm')));
+    await _settle(tester);
+    expect(container.read(drawerViewProvider).folders, isEmpty);
+    expect(_tile('深色模式'), findsOneWidget);
+  });
 }

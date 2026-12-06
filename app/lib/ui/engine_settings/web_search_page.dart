@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/engine_settings_state.dart';
+import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'field_row.dart';
 import 'namespace_copy.dart';
@@ -50,10 +51,11 @@ class WebSearchSettingsPage extends ConsumerWidget {
         final switchable = settings.served(webNs) && settings.served(apiNs);
         final api = switchable && settings.valueOf(const FieldRef(webNs, ['searchProvider'])) == 'deepseek-search-api';
         final ns = api ? apiNs : messagesNs;
-        SchemaFieldSpec field(String key) => SchemaFieldSpec(
+        SchemaFieldSpec field(String key, IconData icon) => SchemaFieldSpec(
           ns,
           [key],
           copy: copyOf(ns, [key]),
+          icon: icon,
           keyboardType: key == 'baseURL' ? TextInputType.url : null,
         );
         return schemaFormGroups([
@@ -63,7 +65,11 @@ class WebSearchSettingsPage extends ConsumerWidget {
             ),
           SchemaFormSection(
             title: l10n.engineSearchDeepSeek,
-            fields: [field('apiKey'), field('baseURL'), field(api ? 'count' : 'maxUses')],
+            fields: [
+              field('apiKey', AppIcons.apiKey),
+              field('baseURL', AppIcons.link),
+              field(api ? 'count' : 'maxUses', AppIcons.search),
+            ],
           ),
         ], settings: settings);
       },
@@ -104,6 +110,7 @@ class _ApiSwitch extends ConsumerWidget {
 
     return MergeSemantics(
       child: EngineFieldRow(
+        icon: AppIcons.webSearch,
         title: l10n.engineSearchNewApi,
         subtitle: error ?? (layer == FieldLayer.locked ? lockedHint : null),
         subtitleColor: error != null ? colors.danger : null,

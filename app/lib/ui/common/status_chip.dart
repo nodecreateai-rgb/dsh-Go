@@ -96,10 +96,10 @@ class StatusChip extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// 胶囊高度(文字放大时随之变高)。
-  static const height = 24.0;
+  static const height = 22.0;
 
   /// 胶囊左右内边距。
-  static const padding = 10.0;
+  static const padding = 8.5;
 
   /// (底色, 前景色) for [tone].
   static (Color, Color) colorsFor(BuildContext context, StatusTone tone) {
@@ -127,18 +127,23 @@ class StatusChip extends StatelessWidget {
     final theme = Theme.of(context);
     final (bg, fg) = colorsFor(context, tone);
     final duration = AppMotion.of(context, AppMotion.standard);
-    final style = AppType.tabular(theme.textTheme.labelMedium!.copyWith(color: fg, height: 1.2));
+    final style = AppType.tabular(
+      theme.textTheme.labelMedium!.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: fg, height: 1.15),
+    );
     Widget chip = AnimatedContainer(
       duration: duration,
       curve: AppMotion.std,
       constraints: const BoxConstraints(minHeight: height),
       padding: const EdgeInsets.symmetric(horizontal: padding),
-      decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
+      decoration: ShapeDecoration(
+        color: bg,
+        shape: StadiumBorder(side: BorderSide(color: fg.withValues(alpha: 0.16), width: 0.5)),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedStatusDot(tone: tone, size: 6),
-          const SizedBox(width: 6),
+          AnimatedStatusDot(tone: tone, size: 5.5),
+          const SizedBox(width: 5),
           _SizeGlide(
             child: AnimatedSwitcher(
               duration: duration,

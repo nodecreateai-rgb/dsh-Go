@@ -104,17 +104,17 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = Theme.of(context).colorScheme;
-    final muted = DshColors.of(context).textTertiary;
+    final muted = DshColors.of(context).textTertiary.withValues(alpha: 0.84);
     final fluid = AppMotion.fluid(context);
-    // 36 的圆钮、20 的图标:图标四周各 8,和 Bleed 的 8 一起让第一个图标
-    // 贴正文左缘、脚注的箭头贴正文右缘。
+    // Petite 28×28 precision ghost keys with crisp 13.5px icons (linear / studio caliber).
     final style = IconButton.styleFrom(
       minimumSize: const Size.square(_button),
       maximumSize: const Size.square(_button),
       padding: EdgeInsets.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(7.5))),
       foregroundColor: muted,
-      iconSize: 20,
+      iconSize: 13.5,
     );
     // 图标原地换(对勾、转圈):淡入并从 0.7 放大。
     Widget swap(Widget child) => AnimatedSwitcher(
@@ -138,11 +138,11 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
       icon: swap(
         busy
             ? fluid
-                  ? QuietArc(key: ValueKey('${action.name}-busy'), size: 16, color: muted)
+                  ? QuietArc(key: ValueKey('${action.name}-busy'), size: 14, color: muted)
                   : SizedBox.square(
                       key: ValueKey('${action.name}-busy'),
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: muted),
+                      dimension: 14,
+                      child: CircularProgressIndicator(strokeWidth: 1.8, color: muted),
                     )
             : Icon(action.icon, key: ValueKey(action.name)),
       ),
@@ -191,11 +191,11 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
             icon: swap(switch (reading) {
               ReadAloudPhase.idle => const Icon(AppIcons.readAloud, key: ValueKey('read-idle')),
               ReadAloudPhase.loading => fluid
-                  ? QuietArc(key: const ValueKey('read-loading'), size: 16, color: colors.primary)
+                  ? QuietArc(key: const ValueKey('read-loading'), size: 14, color: colors.primary)
                   : SizedBox.square(
                       key: const ValueKey('read-loading'),
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary),
+                      dimension: 14,
+                      child: CircularProgressIndicator(strokeWidth: 1.8, color: colors.primary),
                     ),
               ReadAloudPhase.playing => const Icon(AppIcons.stop, key: ValueKey('read-playing')),
             }),
@@ -208,9 +208,9 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
     );
     final trailing = widget.trailing;
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 6),
       child: Bleed(
-        horizontal: 8,
+        horizontal: 6,
         child: Row(
           children: [
             icons,
@@ -226,5 +226,5 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
     );
   }
 
-  static const _button = 36.0;
+  static const _button = 28.0;
 }

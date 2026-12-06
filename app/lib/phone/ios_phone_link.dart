@@ -21,6 +21,9 @@ enum PhoneLinkStorage {
 /// The connection's phase, as the native owner reports it.
 enum PhoneLinkPhase { idle, starting, ready, stopping, failed, faulted }
 
+/// State of the on-device developer tunnel (10.7.0.1) and VPN coexistence.
+enum PhoneTunnelState { ready, conflict, stopped, externalRequired, unknown }
+
 final class PhoneLinkStatus {
   const PhoneLinkStatus({
     this.enabled = false,
@@ -30,6 +33,12 @@ final class PhoneLinkStatus {
     this.storage = PhoneLinkStorage.none,
     this.pairingCode = 'OK',
     this.legacyPairing = false,
+    this.autoDetectedPairing = false,
+    this.tunnelState = PhoneTunnelState.unknown,
+    this.tunnelBuiltinAvailable = false,
+    this.tunnelExternalVpnActive = false,
+    this.tunnelBuiltinActive = false,
+    this.tunnelOnDemandManaged = false,
     this.phase = PhoneLinkPhase.idle,
     this.stage,
     this.checks = const {},
@@ -46,6 +55,7 @@ final class PhoneLinkStatus {
     this.downloadTotal = 0,
     this.clipboardPending = false,
     this.pasteMayHaveHappened = false,
+    this.confirmEachTask = false,
   });
 
   /// The developer connection switch. A saved record doesn't turn it on.
@@ -66,6 +76,16 @@ final class PhoneLinkStatus {
 
   /// An old plain-text record from an earlier build waits to be moved.
   final bool legacyPairing;
+
+  /// A valid pairing file was found in DSH Go Documents or Open-In inbox.
+  final bool autoDetectedPairing;
+
+  /// Local developer tunnel & VPN coexistence state reported by native.
+  final PhoneTunnelState tunnelState;
+  final bool tunnelBuiltinAvailable;
+  final bool tunnelExternalVpnActive;
+  final bool tunnelBuiltinActive;
+  final bool tunnelOnDemandManaged;
   final PhoneLinkPhase phase;
 
   /// The machine stage while connecting (`pairing`, `tunnel`, `services`, ...).
@@ -99,6 +119,10 @@ final class PhoneLinkStatus {
   /// That paste may have reached the other app.
   final bool pasteMayHaveHappened;
 
+  /// Optional per-task confirmation prompt. Off by default: once phone control and
+  /// the on-device connection are enabled, AI operates continuously with no 30-minute cap.
+  final bool confirmEachTask;
+
   bool get downloading => downloadTotal > 0;
 
   factory PhoneLinkStatus.fromMap(Map<Object?, Object?> map) {
@@ -115,7 +139,16 @@ final class PhoneLinkStatus {
     final cache = sub(map['ddiCache']);
     final progress = sub(map['progress']);
     final clipboard = sub(map['clipboard']);
+    final consent = sub(map['consent']);
+    final tunnel = sub(map['tunnel']);
     final time = last['time'];
+    final tunnelState = switch (tunnel['state']) {
+      'ready' => PhoneTunnelState.ready,
+      'conflict' => PhoneTunnelState.conflict,
+      'stopped' => PhoneTunnelState.stopped,
+      'external_required' => PhoneTunnelState.externalRequired,
+      _ => PhoneTunnelState.unknown,
+    };
     return PhoneLinkStatus(
       enabled: map['enabled'] == true,
       xctestEnabled: map['xctestEnabled'] == true,
@@ -124,6 +157,12 @@ final class PhoneLinkStatus {
       storage: PhoneLinkStorage.values.asNameMap()[pairing['storage']] ?? PhoneLinkStorage.unknown,
       pairingCode: pairing['code'] as String? ?? 'OK',
       legacyPairing: map['legacyPairingNeedsMigration'] == true,
+      autoDetectedPairing: map['autoDetectedPairing'] == true,
+      tunnelState: tunnelState,
+      tunnelBuiltinAvailable: tunnel['builtinAvailable'] == true,
+      tunnelExternalVpnActive: tunnel['externalVpnActive'] == true,
+      tunnelBuiltinActive: tunnel['builtinActive'] == true,
+      tunnelOnDemandManaged: tunnel['onDemandManaged'] == true,
       phase: phaseOf(connection['phase']) ?? PhoneLinkPhase.idle,
       stage: connection['stage'] as String?,
       checks: bools(connection['checks']),
@@ -140,6 +179,7 @@ final class PhoneLinkStatus {
       downloadTotal: (progress['totalBytes'] as num?)?.toInt() ?? 0,
       clipboardPending: clipboard['pendingRestore'] == true,
       pasteMayHaveHappened: clipboard['pasteMayHaveBeenDispatched'] == true,
+      confirmEachTask: consent['confirmEachTask'] == true,
     );
   }
 }
@@ -162,15 +202,19 @@ abstract interface class PhoneLinkApi {
   Stream<PhoneLinkStatus> get events;
   Future<PhoneLinkStatus> status();
   Future<PhoneLinkResult> importPairing();
+  Future<PhoneLinkResult> autoImportPairing();
   Future<PhoneLinkResult> migrateLegacyPairing();
   Future<PhoneLinkResult> clearPairing();
   Future<PhoneLinkResult> setEnabled(bool enabled);
+  Future<PhoneLinkResult> setConfirmEachTask(bool enabled);
   Future<PhoneLinkResult> setXCTestEnabled(bool enabled);
   Future<PhoneLinkResult> checkConnection();
   Future<PhoneLinkResult> mountDDI();
   Future<PhoneLinkResult> cancelPreparation();
   Future<PhoneLinkResult> restoreClipboard({bool overwriteChanged = false});
   Future<PhoneLinkResult> discardSavedClipboard();
+  Future<PhoneLinkResult> tunnelAction(String action, {bool allowReplaceExternal = false});
+  Future<PhoneLinkResult> openDeveloperModeSettings();
 }
 
 final class PhoneLinkChannel implements PhoneLinkApi {
@@ -204,11 +248,15 @@ final class PhoneLinkChannel implements PhoneLinkApi {
   @override
   Future<PhoneLinkResult> importPairing() => _call('importPairing');
   @override
+  Future<PhoneLinkResult> autoImportPairing() => _call('autoImportPairing');
+  @override
   Future<PhoneLinkResult> migrateLegacyPairing() => _call('migrateLegacyPairing');
   @override
   Future<PhoneLinkResult> clearPairing() => _call('clearPairing');
   @override
   Future<PhoneLinkResult> setEnabled(bool enabled) => _call('setEnabled', {'enabled': enabled});
+  @override
+  Future<PhoneLinkResult> setConfirmEachTask(bool enabled) => _call('setConfirmEachTask', {'enabled': enabled});
   @override
   Future<PhoneLinkResult> setXCTestEnabled(bool enabled) => _call('setXCTestEnabled', {'enabled': enabled});
   @override
@@ -222,4 +270,9 @@ final class PhoneLinkChannel implements PhoneLinkApi {
       _call('restoreClipboard', {'overwriteChanged': overwriteChanged});
   @override
   Future<PhoneLinkResult> discardSavedClipboard() => _call('discardSavedClipboard');
+  @override
+  Future<PhoneLinkResult> tunnelAction(String action, {bool allowReplaceExternal = false}) =>
+      _call('tunnelAction', {'action': action, 'allowReplaceExternal': allowReplaceExternal});
+  @override
+  Future<PhoneLinkResult> openDeveloperModeSettings() => _call('openDeveloperModeSettings');
 }

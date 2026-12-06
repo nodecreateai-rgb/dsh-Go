@@ -24,7 +24,7 @@ Future<AttachSource?> showAttachMenu(BuildContext context, {bool files = true}) 
   return choice is AttachChoice ? choice.source : null;
 }
 
-/// 40dp round ＋ at the composer's leading edge.
+/// Feather-light borderless ＋ ghost key at the composer's leading edge.
 class AttachButton extends StatelessWidget {
   const AttachButton({super.key, required this.onPressed});
 
@@ -35,9 +35,7 @@ class AttachButton extends StatelessWidget {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
-    // The same key shape as the send key beside it.
     final keyShape = DshThemeStyle.of(context).keyShape;
-    final fill = scheme.onSurface.withValues(alpha: 0.06);
     return Semantics(
       button: true,
       enabled: enabled,
@@ -47,24 +45,26 @@ class AttachButton extends StatelessWidget {
         child: Pressable(
           enabled: enabled,
           behavior: HitTestBehavior.translucent,
-          child: InkResponse(
-            onTap: onPressed == null
-                ? null
-                : () {
-                    Feel.tick();
-                    onPressed!();
-                  },
-            radius: 20,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: keyShape == null
-                  ? BoxDecoration(color: fill, shape: BoxShape.circle)
-                  : ShapeDecoration(color: fill, shape: keyShape),
-              child: Icon(
-                AppIcons.add,
-                size: 22,
-                color: enabled ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.38),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: keyShape ?? const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPressed == null
+                  ? null
+                  : () {
+                      Feel.tick();
+                      onPressed!();
+                    },
+              customBorder: keyShape ?? const CircleBorder(),
+              child: SizedBox(
+                width: 30,
+                height: 30,
+                child: Icon(
+                  AppIcons.add,
+                  size: 16.5,
+                  color: enabled ? scheme.onSurfaceVariant : scheme.onSurface.withValues(alpha: 0.34),
+                ),
               ),
             ),
           ),

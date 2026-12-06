@@ -564,17 +564,23 @@
     if (!frame) return 0;
     var top = frame.getBoundingClientRect().top;
     var bottom = 0;
+    function includeBox(el) {
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none') return;
+      var r = el.getBoundingClientRect();
+      var marginBottom = parseFloat(cs.marginBottom) || 0;
+      var effectiveHeight = Math.max(r.height, el.scrollHeight || 0);
+      if (effectiveHeight > 0) bottom = Math.max(bottom, r.top + effectiveHeight + marginBottom);
+    }
     for (var c = frame.firstElementChild; c; c = c.nextElementSibling) {
-      if (getComputedStyle(c).display === 'none') continue;
-      var r = c.getBoundingClientRect();
-      if (r.height > 0) bottom = Math.max(bottom, r.bottom);
+      includeBox(c);
     }
     var shown = st.slotEls || (st.slotEl ? [st.slotEl] : []);
     for (var s = 0; s < shown.length; s++) {
+      includeBox(shown[s]);
       var kids = shown[s].querySelectorAll(':scope > *');
       for (var i = 0; i < kids.length; i++) {
-        var rr = kids[i].getBoundingClientRect();
-        if (rr.height > 0) bottom = Math.max(bottom, rr.bottom);
+        includeBox(kids[i]);
       }
     }
     var pad = parseFloat(getComputedStyle(frame).paddingBottom) || 0;

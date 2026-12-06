@@ -268,18 +268,36 @@ class _WalletStat extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final colors = DshColors.of(context);
-    final amountStyle = AppType.tabular(AppType.display(size: 26, color: scheme.onSurface)).copyWith(height: 1.25);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary)),
-        const SizedBox(height: 4),
-        if (lines case final lines?)
-          for (final line in lines) Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: amountStyle)
-        else
-          Text('—', style: amountStyle.copyWith(color: colors.textTertiary)),
-      ],
+    final amountStyle = AppType.tabular(
+      theme.textTheme.titleLarge!.copyWith(fontSize: 20, fontWeight: FontWeight.w700, color: scheme.onSurface),
+    ).copyWith(height: 1.25);
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: dark ? Colors.white.withValues(alpha: 0.04) : scheme.onSurface.withValues(alpha: 0.03),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(11)),
+          side: BorderSide(
+            color: dark ? Colors.white.withValues(alpha: 0.07) : scheme.onSurface.withValues(alpha: 0.06),
+            width: 0.5,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.textTheme.labelSmall?.copyWith(fontSize: 11, color: colors.textTertiary)),
+            const SizedBox(height: 4),
+            if (lines case final lines?)
+              for (final line in lines) Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: amountStyle)
+            else
+              Text('—', style: amountStyle.copyWith(color: colors.textTertiary)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -350,53 +368,68 @@ class _SignedOutView extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-          child: GlassSurface(
-            tier: GlassTier.card,
-            borderRadius: AppShape.radiusLg,
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const OverviewGlyph(AppIcons.apiKey),
-                    const SizedBox(width: OverviewCard.gap),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(l10n.engineAccountDeepSeek, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 2),
-                          Text(
-                            l10n.engineAccountNoKeyNeeded,
-                            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+              shadows: [
+                BoxShadow(
+                  color: scheme.shadow.withValues(alpha: theme.brightness == Brightness.dark ? 0.22 : 0.035),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
                 ),
-                const SizedBox(height: 12),
-                const AccountFacts(),
-                const SizedBox(height: 16),
-                if (unsupported)
-                  Text(
-                    l10n.engineAccountUnsupported,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.warning),
-                  )
-                else ...[
-                  FilledButton(onPressed: onSignIn, child: Text(l10n.engineAccountSignInDeepSeek)),
-                  if (!state.connected) ...[
-                    const SizedBox(height: 10),
+              ],
+            ),
+            child: GlassSurface(
+              tier: GlassTier.card,
+              borderRadius: const BorderRadius.all(Radius.circular(15)),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const OverviewGlyph(AppIcons.apiKey),
+                      const SizedBox(width: OverviewCard.gap),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.engineAccountDeepSeek,
+                              style: theme.textTheme.titleMedium?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              l10n.engineAccountNoKeyNeeded,
+                              style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const AccountFacts(),
+                  const SizedBox(height: 14),
+                  if (unsupported)
                     Text(
-                      l10n.engineAccountAutoStart,
+                      l10n.engineAccountUnsupported,
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-                    ),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: colors.warning),
+                    )
+                  else ...[
+                    FilledButton(onPressed: onSignIn, child: Text(l10n.engineAccountSignInDeepSeek)),
+                    if (!state.connected) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.engineAccountAutoStart,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: colors.textTertiary),
+                      ),
+                    ],
                   ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -405,7 +438,7 @@ class _SignedOutView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: SignInFailureCard(failure: failure),
           ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         const ApiKeySection(),
       ],
     );

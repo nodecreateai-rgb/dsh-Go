@@ -79,8 +79,10 @@ class DrawerDragRecognizer extends OneSequenceGestureRecognizer {
   double get openingSign => 1;
 
   /// 关着时,朝拉开方向滑了 [distance] 是否够表态(已过 [_slop])。
+  /// 严格大于设备 touch slop 后才表态,与内部横向 Scrollable(代码块、表格)使用
+  /// 相同阈值,避免在 iOS(18px)等设备上划回已滚过的代码块/表格时误开抽屉。
   @protected
-  bool opensAfter(double distance, PointerDeviceKind kind) => true;
+  bool opensAfter(double distance, PointerDeviceKind kind) => distance > computeHitSlop(kind, gestureSettings);
 
   /// 手势结束([PointerUpEvent] 或 [PointerCancelEvent])时交给 [onEnd] 的速度。
   @protected

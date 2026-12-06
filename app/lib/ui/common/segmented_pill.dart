@@ -36,7 +36,7 @@ class SegmentedPill<T> extends StatefulWidget {
     required this.selected,
     required this.onChanged,
     this.expand = true,
-    this.height = 36,
+    this.height = 31,
     this.onReselect,
   }) : assert(segments.length >= 2);
 
@@ -55,11 +55,11 @@ class SegmentedPill<T> extends StatefulWidget {
   final bool expand;
   final double height;
 
-  static const inset = 3.0;
-  static const _labelPadding = 14.0;
+  static const inset = 2.5;
+  static const _labelPadding = 11.0;
 
   static TextStyle labelStyle(BuildContext context) =>
-      Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 13.5, height: 1.2, letterSpacing: 0.1);
+      Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 12, height: 1.15, letterSpacing: 0.05);
 
   /// The width of a non-expanded pill with [labels], at the current text size.
   static double naturalWidth(BuildContext context, List<String> labels) {
@@ -115,14 +115,16 @@ class _SegmentedPillState<T> extends State<SegmentedPill<T>> {
     final dark = theme.brightness == Brightness.dark;
     final enabled = widget.onChanged != null;
     final n = widget.segments.length;
-    final track = dark ? Colors.white.withValues(alpha: 0.07) : colors.onSurface.withValues(alpha: 0.06);
-    // Dark: a lifted grey like iOS's control, clearly apart from the track.
-    final thumb = dark ? Colors.white.withValues(alpha: 0.2) : Colors.white;
+    final track = dark ? const Color(0xFF151923) : const Color(0xFFEEEFF5);
+    final trackRim = dark ? Colors.white.withValues(alpha: 0.06) : colors.onSurface.withValues(alpha: 0.05);
+    // Dark: elevated studio graphite; Light: crisp studio porcelain.
+    final thumb = dark ? const Color(0xFF242A3A) : Colors.white;
+    final thumbRim = dark ? Colors.white.withValues(alpha: 0.09) : colors.onSurface.withValues(alpha: 0.06);
     final style = SegmentedPill.labelStyle(context);
     // Grows with large system text instead of squeezing the labels.
     final height = math.max(
       widget.height,
-      MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height! + 2 * SegmentedPill.inset + 14,
+      MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height! + 2 * SegmentedPill.inset + 12,
     );
 
     final fluid = AppMotion.fluid(context);
@@ -162,7 +164,13 @@ class _SegmentedPillState<T> extends State<SegmentedPill<T>> {
           child: Container(
             width: width,
             height: height,
-            decoration: ShapeDecoration(color: track, shape: const StadiumBorder()),
+            decoration: ShapeDecoration(
+              color: track,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(9.5)),
+                side: BorderSide(color: trackRim, width: 0.5),
+              ),
+            ),
             child: Stack(
               children: [
                 if (fluid)
@@ -185,7 +193,7 @@ class _SegmentedPillState<T> extends State<SegmentedPill<T>> {
                             child: const LiquidItem(
                               effect: LiquidEffect.move,
                               move: LiquidTabs.move,
-                              radius: BorderRadius.all(Radius.circular(999)),
+                              radius: BorderRadius.all(Radius.circular(7.5)),
                               child: SizedBox.expand(),
                             ),
                           ),
@@ -204,16 +212,17 @@ class _SegmentedPillState<T> extends State<SegmentedPill<T>> {
                     child: DecoratedBox(
                       decoration: ShapeDecoration(
                         color: thumb,
-                        shape: const StadiumBorder(),
-                        shadows: dark
-                            ? null
-                            : [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
+                        shape: RoundedSuperellipseBorder(
+                          borderRadius: const BorderRadius.all(Radius.circular(7.5)),
+                          side: BorderSide(color: thumbRim, width: 0.5),
+                        ),
+                        shadows: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: dark ? 0.22 : 0.06),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
                       ),
                     ),
                   ),

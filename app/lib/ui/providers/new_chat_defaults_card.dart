@@ -9,9 +9,12 @@ import '../../state/models_state.dart';
 import '../../state/read_list_identity.dart';
 import '../chat/model_sheet.dart';
 import '../common/list_page_row.dart';
+import '../common/overview_card.dart' show OverviewChevron;
 import '../common/segmented_pill.dart';
 import '../features/feature_widgets.dart';
+import '../settings/settings_widgets.dart' show SettingsIcon;
 import '../theme/app_icons.dart';
+import '../theme/theme.dart';
 
 /// Host settings only: changing these defaults never selects a model in the
 /// conversation currently open behind the settings page.
@@ -127,12 +130,11 @@ class _NewChatDefaultsCardState extends ConsumerState<NewChatDefaultsCard> {
     final editable = writable && !_saving;
     final modeEditable = editable && isValidModelSelection(catalog, selection);
     final available = findModel(catalog, selection);
-    final description = selection == null
+    final modelName = selection == null
         ? l10n.viewModelSelect
-        : [
-            available?.name ?? '${selection.provider} / ${selection.model}',
-            if (selection.reasoningEffort case final effort?) effortLabel(effort),
-          ].join(' · ');
+        : (available?.name ?? '${selection.provider} / ${selection.model}');
+    final effortText = selection?.reasoningEffort == null ? null : effortLabel(selection!.reasoningEffort!);
+    final description = effortText == null ? modelName : '$modelName · $effortText';
     final reason = connection == null
         ? l10n.engineProvidersStartEngine
         : async.isLoading
@@ -152,19 +154,117 @@ class _NewChatDefaultsCardState extends ConsumerState<NewChatDefaultsCard> {
         : selection != null && !isValidModelSelection(catalog, selection)
         ? l10n.engineNewChatDefaultsSelectionUnavailable
         : null;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final colors = DshColors.of(context);
+    final statusSub = _saving ? l10n.engineNewChatDefaultsSaving : reason;
+    final canPick = editable && catalog != null;
+    final showRetry = async.hasError || catalogAsync.hasError || _error != null;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ListPageCard(
             title: remember ? l10n.engineNewChatDefaultsLast : l10n.engineNewChatDefaultsFixed,
             children: [
+              // Primary Hero Model Row: prominent model identity + effort badge.
+              InkWell(
+                onTap: canPick ? () => _pick(settings, selection, modeSupported ? remember : null) : null,
+                splashFactory: rowSplash(context),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                  child: Row(
+                    children: [
+                      SizedBox.square(
+                        dimension: 34,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color.alphaBlend(
+                                  SettingsIcon.colorFor(0, theme.brightness).withValues(alpha: dark ? 0.22 : 0.13),
+                                  dark ? const Color(0xFF171C28) : Colors.white,
+                                ),
+                                Color.alphaBlend(
+                                  SettingsIcon.colorFor(0, theme.brightness).withValues(alpha: dark ? 0.12 : 0.06),
+                                  dark ? const Color(0xFF171C28) : Colors.white,
+                                ),
+                              ],
+                            ),
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(10)),
+                              side: BorderSide(
+                                color: SettingsIcon.colorFor(0, theme.brightness).withValues(alpha: dark ? 0.28 : 0.18),
+                                width: 0.5,
+                              ),
+                            ),
+                          ),
+                          child: Icon(
+                            AppIcons.providers,
+                            size: 16.5,
+                            color: SettingsIcon.colorFor(0, theme.brightness),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              description,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                            if (statusSub != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                statusSub,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: colors.textTertiary),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (showRetry)
+                        IconButton(
+                          tooltip: l10n.commonRetry,
+                          iconSize: 17,
+                          icon: const Icon(AppIcons.refresh),
+                          onPressed: _saving
+                              ? null
+                              : () {
+                                  setState(() => _error = null);
+                                  ref.invalidate(engineSettingsProvider);
+                                  ref.invalidate(modelCatalogProvider);
+                                },
+                        )
+                      else if (canPick) ...[
+                        const SizedBox(width: 4),
+                        const OverviewChevron(),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              // Compact inline strategy switcher below the hairline divider.
               if (modeSupported)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
                   child: SegmentedPill<bool>(
-                    height: 40,
+                    height: 30,
                     segments: [
                       PillSegment(true, l10n.engineNewChatUseLast),
                       PillSegment(false, l10n.engineNewChatUseFixed),
@@ -173,29 +273,6 @@ class _NewChatDefaultsCardState extends ConsumerState<NewChatDefaultsCard> {
                     onChanged: !modeEditable || selection == null ? null : (value) => _save(settings, selection, value),
                   ),
                 ),
-              ListPageRow(
-                icon: AppIcons.model,
-                title: description,
-                titleMaxLines: 2,
-                subtitle: _saving ? l10n.engineNewChatDefaultsSaving : reason,
-                subtitleMaxLines: 2,
-                trailing: async.hasError || catalogAsync.hasError || _error != null
-                    ? IconButton(
-                        tooltip: l10n.commonRetry,
-                        icon: const Icon(AppIcons.refresh),
-                        onPressed: _saving
-                            ? null
-                            : () {
-                                setState(() => _error = null);
-                                ref.invalidate(engineSettingsProvider);
-                                ref.invalidate(modelCatalogProvider);
-                              },
-                      )
-                    : null,
-                onTap: editable && catalog != null
-                    ? () => _pick(settings, selection, modeSupported ? remember : null)
-                    : null,
-              ),
             ],
           ),
           FeatureNote(l10n.engineNewChatDefaultsHint),

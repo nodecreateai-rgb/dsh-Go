@@ -21,7 +21,6 @@ import 'package:dsh_app/ui/chat/empty_actions.dart';
 import 'package:dsh_app/ui/chat/empty_state.dart';
 import 'package:dsh_app/ui/chat/widgets/activity_strip.dart';
 import 'package:dsh_app/ui/chat/widgets/attachments.dart';
-import 'package:dsh_app/ui/chat/dock/dock_stack.dart' show DockStackMetrics;
 import 'package:dsh_app/ui/chat/widgets/auto_approve_pill.dart';
 import 'package:dsh_app/ui/chat/widgets/permission_pill.dart' show StripRiskChip;
 import 'package:dsh_app/ui/shell/sessions_drawer.dart';
@@ -477,11 +476,12 @@ void main() {
     final composer = tester.getRect(find.byType(Composer));
     expect(strip.left, 12);
     expect(composer.left, 12);
-    // One row: the chip is as high as the strip, on its line, flush with the composer's right edge.
-    expect(chip.top, strip.top);
-    expect(chip.height, strip.height);
-    expect(chip.left - strip.right, DockStackMetrics.accessoryGap);
-    expect(chip.right, moreOrLessEquals(composer.right, epsilon: 0.01));
+    // Docked inside the unified Command Dock top tray: one row, flush with composer edges.
+    expect(strip.top, composer.top);
+    expect(chip.left, greaterThanOrEqualTo(strip.right));
+    expect(chip.top, greaterThanOrEqualTo(strip.top));
+    expect(chip.bottom, lessThanOrEqualTo(strip.bottom));
+    expect(chip.right, lessThanOrEqualTo(composer.right));
     // Its words first, then only its icons; read out whole all along.
     expect(find.text('自动允许中'), findsOneWidget);
     await tester.pump(StripRiskChip.wordsFor);
@@ -848,6 +848,36 @@ void main() {
       await pumpScreen(tester, harness);
       expect(find.text(transcript.title!), findsOneWidget);
       expect(find.text('echo hi'), findsOneWidget);
+    });
+
+    testWidgets('narrow freeform window with large font keeps header and chat body visible (#2943)', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(190, 490);
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.45;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      mockClipboard(tester);
+      final harness = ChatHarness(
+        session: 's1',
+        states: {
+          's1': ChatState(
+            loading: false,
+            title: '小窗测试',
+            items: [user(1, '你好'), assistant(2, '这是自由小窗下的对话正文')],
+            error: '一条非常非常长而且在窄窗大字号下会换很多行的错误提示文本，用来验证输入区不会被撑爆而覆盖顶栏和消息列表',
+          ),
+        },
+      );
+      await tester.pumpWidget(testApp(const ChatScreen(), overrides: harness.overrides));
+      await pumpFrames(tester, 6);
+      final headerRect = tester.getRect(find.byType(ChatHeader));
+      final listRect = tester.getRect(find.byType(CustomScrollView));
+      final composerRect = tester.getRect(find.byType(Composer));
+      expect(headerRect.height, greaterThan(0));
+      expect(listRect.height, greaterThan(headerRect.height));
+      expect(composerRect.top, greaterThanOrEqualTo(headerRect.bottom));
+      expect(find.text('这是自由小窗下的对话正文'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

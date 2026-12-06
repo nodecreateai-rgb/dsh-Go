@@ -19,47 +19,44 @@ import 'index/spots.dart';
 export 'index/spot_anchor.dart' show SpotAnchor, SpotKey;
 export 'index/spots.dart' show SettingSpot, SettingsIndex, SettingsPageId, Spots;
 
-/// Page-level group spacing: groups sit 24 apart,
+/// Page-level group spacing: groups sit 14 apart,
 /// flush with the 16 page gutter.
-const kSettingsGroupMargin = EdgeInsets.fromLTRB(16, 0, 16, 24);
+const kSettingsGroupMargin = EdgeInsets.fromLTRB(16, 0, 16, 14);
 
 /// The measured geometry every settings-style row shares. Change it here and in
 /// `test/settings/settings_geometry_test.dart` together.
 ///
 /// ```
-/// |16| (32) |12| 标题 / 副标题 …… 值 |4| ›   |16 到字形|
-/// |16| (32) |12| 标题 …………………………  [ 开关轨道 ] |16|
+/// |16| [26] |11| 标题 / 副标题 …… 值 |4| ›   |16 到字形|
+/// |16| [26] |11| 标题 …………………………  [ 开关轨道 ] |16|
 /// |16| 标签 ………………………………………………………… 值 |16|
 /// ```
 abstract final class SettingsMetrics {
-  /// Card edge → icon disc / plain label on the left, and → switch track,
+  /// Card edge → icon badge / plain label on the left, and → switch track,
   /// chevron ink, segmented pill or a bare value on the right.
   static const inset = 16.0;
 
-  /// Right padding of a row ending in a switch or chevron: the switch's track
-  /// sits 4 inside its box, the chevron is nudged out by
-  /// [OverviewChevron.nudge] — both end at [inset].
+  /// Right padding of a row ending in a switch or chevron: the scaled switch's
+  /// track and the nudged chevron both end at [inset].
   static const trailingPad = ListPageRow.trailingPad;
-  static const icon = 32.0;
-  static const iconGlyph = 18.0;
+  static const icon = 26.0;
+  static const iconGlyph = 14.0;
 
-  /// Line icon on secondary pages (no tinted disc), centred in the [icon] slot.
-  static const lineGlyph = 20.0;
-  static const iconGap = 12.0;
+  /// Line icon on secondary pages inside a soft tonal squircle badge.
+  static const lineGlyph = 14.5;
+  static const iconGap = 11.0;
 
   /// Where titles start in rows with an icon.
   static const textStart = inset + icon + iconGap;
-  static const rowHeight = 52.0;
-  static const rowHeightTwoLine = 64.0;
+  static const rowHeight = 44.0;
+  static const rowHeightTwoLine = 54.0;
 }
 
-/// Title style of every settings row (15 / 1.4).
+/// Title style of every settings row (13.5 / 1.34).
 TextStyle? settingsTitleStyle(BuildContext context) =>
-    Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.4);
+    Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w500, height: 1.34);
 
-/// Round tinted icon for a settings row. [tint] picks one of the 8 fixed identity
-/// pairs (pastel container + deep glyph). On hub pages every row of a group uses
-/// the group's one tint.
+/// Refined Studio Tinted-Glass continuous squircle badge (calm, architectural).
 class SettingsIcon extends StatelessWidget {
   const SettingsIcon(this.icon, {super.key, this.tint = 0, this.danger = false});
 
@@ -67,13 +64,50 @@ class SettingsIcon extends StatelessWidget {
   final int tint;
   final bool danger;
 
+  static const _studioLight = <Color>[
+    Color(0xFF2563EB), // 0: Cobalt (AI)
+    Color(0xFF6D28D9), // 1: Deep Violet (Appearance)
+    Color(0xFFBE185D), // 2: Plum Rose
+    Color(0xFFDC2626), // 3: Crimson (Danger)
+    Color(0xFFC2410C), // 4: Warm Terracotta-Amber (Capabilities)
+    Color(0xFF0F766E), // 5: Studio Teal-Emerald (General)
+    Color(0xFF0369A1), // 6: Deep Ocean Slate (Hosts)
+    Color(0xFF475569), // 7: Cool Graphite (Help)
+  ];
+
+  static const _studioDark = <Color>[
+    Color(0xFF60A5FA),
+    Color(0xFFA78BFA),
+    Color(0xFFF472B6),
+    Color(0xFFF87171),
+    Color(0xFFFB923C),
+    Color(0xFF2DD4BF),
+    Color(0xFF38BDF8),
+    Color(0xFF94A3B8),
+  ];
+
+  /// Resolved studio tint color for [tint] in [brightness].
+  static Color colorFor(int tint, Brightness brightness, {bool danger = false}) {
+    final palette = brightness == Brightness.dark ? _studioDark : _studioLight;
+    return danger ? palette[3] : palette[tint % palette.length];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = DshColors.of(context);
-    final bg = danger ? colors.dangerContainer : colors.identity[tint % colors.identity.length];
-    final fg = danger ? colors.onDangerContainer : colors.onIdentity[tint % colors.onIdentity.length];
+    final brightness = Theme.of(context).brightness;
+    final dark = brightness == Brightness.dark;
+    final fg = colorFor(tint, brightness, danger: danger);
+    final surface = dark ? const Color(0xFF171C28) : const Color(0xFFFFFFFF);
+    final top = Color.alphaBlend(fg.withValues(alpha: dark ? 0.20 : 0.12), surface);
+    final bottom = Color.alphaBlend(fg.withValues(alpha: dark ? 0.12 : 0.06), surface);
     return DecoratedBox(
-      decoration: ShapeDecoration(color: bg, shape: const CircleBorder()),
+      decoration: ShapeDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [top, bottom]),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(8)),
+          side: BorderSide(color: fg.withValues(alpha: dark ? 0.28 : 0.18), width: 0.5),
+        ),
+      ),
       child: SizedBox.square(
         dimension: SettingsMetrics.icon,
         child: Icon(icon, size: SettingsMetrics.iconGlyph, color: fg),
@@ -82,8 +116,7 @@ class SettingsIcon extends StatelessWidget {
   }
 }
 
-/// A 20dp line icon in the secondary colour, centred in the 32dp icon slot:
-/// how rows on secondary pages show an icon.
+/// Soft tonal squircle micro-badge for icons on secondary settings pages.
 class SettingsLineIcon extends StatelessWidget {
   const SettingsLineIcon(this.icon, {super.key, this.danger = false});
 
@@ -92,13 +125,28 @@ class SettingsLineIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final colors = DshColors.of(context);
-    return SizedBox.square(
-      dimension: SettingsMetrics.icon,
-      child: Icon(
-        icon,
-        size: SettingsMetrics.lineGlyph,
-        color: danger ? colors.danger : Theme.of(context).colorScheme.onSurfaceVariant,
+    final fg = danger ? colors.danger : scheme.onSurfaceVariant;
+    final fill = danger
+        ? colors.danger.withValues(alpha: dark ? 0.16 : 0.09)
+        : (dark ? Colors.white.withValues(alpha: 0.075) : scheme.onSurface.withValues(alpha: 0.05));
+    final rim = danger
+        ? colors.danger.withValues(alpha: 0.20)
+        : (dark ? Colors.white.withValues(alpha: 0.09) : scheme.onSurface.withValues(alpha: 0.065));
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: fill,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(8)),
+          side: BorderSide(color: rim, width: 0.5),
+        ),
+      ),
+      child: SizedBox.square(
+        dimension: SettingsMetrics.icon,
+        child: Icon(icon, size: SettingsMetrics.lineGlyph, color: fg),
       ),
     );
   }
@@ -178,9 +226,9 @@ class SettingsTile extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               SettingsMetrics.inset,
-              6,
+              4,
               endsInGlyph ? SettingsMetrics.trailingPad : SettingsMetrics.inset,
-              6,
+              4,
             ),
             child: Row(
               children: [
@@ -200,25 +248,38 @@ class SettingsTile extends StatelessWidget {
                         style: settingsTitleStyle(context)?.copyWith(color: danger ? colors.danger : scheme.onSurface),
                       ),
                       if (subtitle case final sub?) ...[
-                        const SizedBox(height: 1),
-                        Text(sub, style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary)),
+                        const SizedBox(height: 1.5),
+                        Text(sub, style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: colors.textTertiary)),
                       ],
                     ],
                   ),
                 ),
                 if (value case final value?) ...[
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   DefaultTextStyle.merge(
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12.5, color: scheme.onSurfaceVariant),
                     child: value,
                   ),
                 ],
                 if (trailing case final trailing?) ...[
                   const SizedBox(width: 8),
-                  SwitchTheme(
-                    data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                    child: trailing,
-                  ),
+                  if (trailing is Switch)
+                    SizedBox(
+                      height: 32,
+                      child: FittedBox(
+                        fit: BoxFit.contain,
+                        alignment: Alignment.centerRight,
+                        child: SwitchTheme(
+                          data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                          child: trailing,
+                        ),
+                      ),
+                    )
+                  else
+                    SwitchTheme(
+                      data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                      child: trailing,
+                    ),
                 ],
                 if (showChevron) ...[const SizedBox(width: 4), const OverviewChevron()],
               ],
@@ -307,8 +368,10 @@ class InfoRow extends StatelessWidget {
                   value,
                   textAlign: TextAlign.end,
                   style: mono
-                      ? AppType.monoLabel(color: scheme.onSurfaceVariant).copyWith(height: 1.6)
-                      : AppType.tabular(theme.textTheme.bodyMedium!.copyWith(color: scheme.onSurfaceVariant)),
+                      ? AppType.monoLabel(color: scheme.onSurfaceVariant).copyWith(height: 1.55)
+                      : AppType.tabular(
+                          theme.textTheme.bodyMedium!.copyWith(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                        ),
                 ),
               ),
             ],
@@ -348,7 +411,7 @@ class SettingsSection extends StatelessWidget {
   static TextStyle? titleStyle(BuildContext context) => groupTitleStyle(context);
 
   /// Space between the card and its [footer].
-  static const footerGap = 8.0;
+  static const footerGap = 6.0;
 
   @override
   Widget build(BuildContext context) {
@@ -361,7 +424,7 @@ class SettingsSection extends StatelessWidget {
         children: [
           if (title case final title?)
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
               child: Semantics(header: true, child: Text(title, style: titleStyle(context))),
             ),
           SheetGroup(
@@ -369,7 +432,7 @@ class SettingsSection extends StatelessWidget {
             children: spot == null
                 ? children
                 : [
-                    // One child keeps SheetGroup's 2dp between rows inside it.
+                    // One child keeps SheetGroup's spacing inside it.
                     SpotAnchor(
                       spot: spot!,
                       child: Column(mainAxisSize: MainAxisSize.min, spacing: 2, children: children),
@@ -380,7 +443,11 @@ class SettingsSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, footerGap, 8, 0),
               child: DefaultTextStyle.merge(
-                style: theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary, height: 1.55),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11.5,
+                  color: DshColors.of(context).textTertiary,
+                  height: 1.48,
+                ),
                 child: footer,
               ),
             ),

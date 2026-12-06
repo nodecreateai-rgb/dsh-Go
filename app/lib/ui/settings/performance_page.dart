@@ -8,6 +8,7 @@ import '../../performance/performance_state.dart';
 import '../../state/android_features.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
+import '../theme/theme.dart';
 import 'settings_widgets.dart';
 
 String performanceModeLabel(L10n l10n, PerformanceMode mode) => switch (mode) {
@@ -61,8 +62,14 @@ class PerformancePage extends ConsumerWidget {
                     PerformanceMode.light => l10n.performanceLightHint,
                   },
                   trailing: SizedBox.square(
-                    dimension: 32,
-                    child: Icon(prefs.mode == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
+                    dimension: 24,
+                    child: Icon(
+                      prefs.mode == mode ? AppIcons.radioOn : AppIcons.radioOff,
+                      size: 18,
+                      color: prefs.mode == mode
+                          ? Theme.of(context).colorScheme.primary
+                          : DshColors.of(context).textTertiary,
+                    ),
                   ),
                   onTap: () => unawaited(notifier.setMode(mode)),
                 ),
@@ -104,12 +111,16 @@ class PerformancePage extends ConsumerWidget {
           children: [
             SettingsSwitchTile(
               key: const ValueKey('performance-blur'),
+              icon: AppIcons.theme,
+              tinted: false,
               spot: Spots.blur,
               value: defaults.blur,
               onChanged: (value) => unawaited(notifier.setBlur(value)),
             ),
             SettingsSwitchTile(
               key: const ValueKey('performance-animations'),
+              icon: AppIcons.running,
+              tinted: false,
               spot: Spots.animations,
               subtitle: l10n.performanceSystemMotion,
               value: !defaults.reduceMotion,
@@ -119,6 +130,8 @@ class PerformancePage extends ConsumerWidget {
             if (!defaults.reduceMotion && !MediaQuery.disableAnimationsOf(context))
               SettingsSwitchTile(
                 key: const ValueKey('performance-fluid'),
+                icon: AppIcons.providers,
+                tinted: false,
                 spot: Spots.fluidMotion,
                 subtitle: l10n.performanceFluidHint,
                 value: defaults.fluidMotion,
@@ -127,6 +140,8 @@ class PerformancePage extends ConsumerWidget {
             if (prefs.blur != null || prefs.animations != null || prefs.fluid != null)
               SettingsTile(
                 key: const ValueKey('performance-reset-effects'),
+                icon: AppIcons.restart,
+                tinted: false,
                 title: l10n.performanceFollowMode,
                 chevron: false,
                 onTap: () => unawaited(notifier.resetEffects()),

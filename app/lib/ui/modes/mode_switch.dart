@@ -96,11 +96,16 @@ class ModeSheet extends ConsumerWidget {
   final AppMode current;
   final ValueChanged<AppMode> onOpen;
 
+  static const _visibleModes = [AppMode.work, AppMode.tavern];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    final startup = ref.watch(appModeProvider.select((s) => s.startup));
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final rawStartup = ref.watch(appModeProvider.select((s) => s.startup));
+    final startup = _visibleModes.contains(rawStartup) ? rawStartup : AppMode.work;
     String subtitle(AppMode mode) => switch (mode) {
       AppMode.work => l10n.modeWorkSubtitle,
       AppMode.companion => l10n.companionEntrySubtitle,
@@ -116,20 +121,29 @@ class ModeSheet extends ConsumerWidget {
           SheetGroup(
             margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
             children: [
-              for (final mode in AppMode.values)
+              for (final mode in _visibleModes)
                 Semantics(
                   key: ValueKey('mode-row-${mode.name}'),
                   selected: mode == current,
                   inMutuallyExclusiveGroup: true,
                   child: SettingsTile(
                     icon: appModeIcon(mode),
-                    tinted: false,
+                    tint: mode == AppMode.work ? 0 : 1,
                     title: appModeLabel(l10n, mode),
                     subtitle: subtitle(mode),
                     onTap: () => mode == current ? Navigator.of(context).pop() : onOpen(mode),
                     trailing: mode == current
-                        ? Icon(AppIcons.selected, size: 20, color: scheme.primary)
-                        : const SizedBox(width: 20),
+                        ? DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: scheme.primary.withValues(alpha: dark ? 0.22 : 0.12),
+                              shape: const CircleBorder(),
+                            ),
+                            child: SizedBox.square(
+                              dimension: 20,
+                              child: Icon(AppIcons.selected, size: 13.5, color: scheme.primary),
+                            ),
+                          )
+                        : const SizedBox.square(dimension: 20),
                   ),
                 ),
             ],
@@ -141,7 +155,7 @@ class ModeSheet extends ConsumerWidget {
                 key: const ValueKey('mode-startup'),
                 title: l10n.modeStartup,
                 tinted: false,
-                segments: [for (final mode in AppMode.values) PillSegment(mode, appModeShortLabel(l10n, mode))],
+                segments: [for (final mode in _visibleModes) PillSegment(mode, appModeShortLabel(l10n, mode))],
                 selected: startup,
                 onChanged: (mode) => unawaited(ref.read(appModeProvider.notifier).setStartup(mode)),
               ),
@@ -170,14 +184,38 @@ class ModeKey extends StatelessWidget {
   final GlassTier tier;
 
   @override
-  Widget build(BuildContext context) => GlassIconButton(
-    key: const ValueKey('mode-key'),
-    icon: AppIcons.modes,
-    tooltip: context.l10n.modeKeyTooltip,
-    size: size,
-    tier: tier,
-    onPressed: () => unawaited(showModeSheet(context, current: current)),
-  );
+  Widget build(BuildContext context) {
+    if (size <= 32) {
+      const shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(8.5)));
+      return Tooltip(
+        key: const ValueKey('mode-key'),
+        message: context.l10n.modeKeyTooltip,
+        child: SizedBox.square(
+          dimension: size,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => unawaited(showModeSheet(context, current: current)),
+              customBorder: shape,
+              child: Center(
+                child: Icon(AppIcons.modes, size: 15.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return GlassIconButton(
+      key: const ValueKey('mode-key'),
+      icon: AppIcons.modes,
+      tooltip: context.l10n.modeKeyTooltip,
+      size: size,
+      tier: tier,
+      onPressed: () => unawaited(showModeSheet(context, current: current)),
+    );
+  }
 }
 
 /// Opens the startup mode once per launch, before the home shows: until then
@@ -208,7 +246,7 @@ class _ModeLaunchState extends ConsumerState<ModeLaunch> {
     final launched = ref.watch(modeLaunchedProvider);
     if (launched) return widget.child;
     if (!mode.loaded) return const AppBackdrop(child: SizedBox.expand());
-    if (mode.startup == AppMode.work) {
+    if (mode.startup == AppMode.work || mode.startup == AppMode.companion) {
       WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(modeLaunchedProvider.notifier).mark());
       return widget.child;
     }

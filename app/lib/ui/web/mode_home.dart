@@ -86,6 +86,27 @@ class WebModeKey extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (size <= 32) {
+      const shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(8.5)));
+      return Tooltip(
+        message: context.l10n.webSwitchToWeb,
+        child: SizedBox.square(
+          dimension: size,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => unawaited(ref.read(uiModeProvider.notifier).set(UiMode.web)),
+              customBorder: shape,
+              child: Center(
+                child: Icon(AppIcons.swap, size: 15.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return GlassIconButton(
       icon: AppIcons.swap,
       tooltip: context.l10n.webSwitchToWeb,

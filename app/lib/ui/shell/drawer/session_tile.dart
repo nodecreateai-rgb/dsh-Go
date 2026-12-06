@@ -49,7 +49,7 @@ class SessionTile extends StatelessWidget {
   final bool selecting;
   final bool selected;
 
-  static const height = 44.0;
+  static const height = 36.0;
 
   /// A folder's glyph (20) plus its gap (10): members' titles line up with
   /// the folder's name.
@@ -67,16 +67,30 @@ class SessionTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
-    final shape = Squircle.border(AppShape.md);
+    final shape = Squircle.border(9);
     final highlighted = selecting ? selected : current;
     final Widget? marker = switch ((pending, running, unread)) {
-      (final PendingKind kind, _, _) => Text(
-        kind.label,
+      (final PendingKind kind, _, _) => DecoratedBox(
         key: const ValueKey('pending'),
-        style: theme.textTheme.labelMedium?.copyWith(color: colors.warning, fontWeight: FontWeight.w500),
+        decoration: ShapeDecoration(
+          color: colors.warning.withValues(alpha: 0.12),
+          shape: StadiumBorder(side: BorderSide(color: colors.warning.withValues(alpha: 0.24), width: 0.5)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          child: Text(
+            kind.label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 11,
+              color: colors.warning,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+            ),
+          ),
+        ),
       ),
       (_, true, _) => const StatusDot(key: ValueKey('running'), tone: StatusTone.busy, size: dot),
-      (_, _, true) => _UnreadDot(key: const ValueKey('unread'), color: scheme.onSurfaceVariant),
+      (_, _, true) => _UnreadDot(key: const ValueKey('unread'), color: scheme.primary),
       _ => null,
     };
     final label = [
@@ -117,8 +131,31 @@ class SessionTile extends StatelessWidget {
                     shape: shape,
                   ),
                   height: height,
-                  padding: EdgeInsets.only(left: 10 + indent, right: 10),
-                  child: child,
+                  child: Stack(
+                    alignment: AlignmentDirectional.centerStart,
+                    children: [
+                      if (!selecting && t > 0.01)
+                        PositionedDirectional(
+                          start: 2,
+                          top: 8,
+                          bottom: 8,
+                          child: Opacity(
+                            opacity: t,
+                            child: Container(
+                              width: 2.5,
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.only(left: 10 + indent, right: 10),
+                        child: child,
+                      ),
+                    ],
+                  ),
                 );
               },
               child: Row(
@@ -129,9 +166,9 @@ class SessionTile extends StatelessWidget {
                       duration: AppMotion.of(context, AppMotion.quick),
                       curve: AppMotion.std,
                       style: theme.textTheme.bodyLarge!.copyWith(
-                        fontSize: 15,
-                        height: 1.4,
-                        color: scheme.onSurface,
+                        fontSize: 13.5,
+                        height: 1.32,
+                        color: current && !selecting ? scheme.primary : scheme.onSurface,
                         fontWeight: current && !selecting ? FontWeight.w600 : FontWeight.w400,
                       ),
                       child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -239,10 +276,13 @@ class DrawerEyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 16, 10, 6),
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
       child: Semantics(
         header: true,
-        child: Text(text, style: AppType.eyebrow(color: DshColors.of(context).textTertiary)),
+        child: Text(
+          text,
+          style: AppType.eyebrow(color: DshColors.of(context).textTertiary).copyWith(fontSize: 11),
+        ),
       ),
     );
   }

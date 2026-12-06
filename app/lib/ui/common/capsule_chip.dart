@@ -36,19 +36,25 @@ class CapsuleChoiceChip extends StatelessWidget {
         data: dark ? theme.copyWith(canvasColor: Colors.transparent) : theme,
         child: ChoiceChip(
           label: Text(label),
-          avatar: icon == null ? null : Icon(icon, size: 14, color: selected ? scheme.surface : scheme.primary),
+          avatar: icon == null ? null : Icon(icon, size: 13.5, color: selected ? scheme.surface : scheme.primary),
           selected: selected,
           showCheckmark: false,
           onSelected: (_) => onSelected(),
           shape: const StadiumBorder(),
-          side: BorderSide.none,
+          side: BorderSide(
+            color: selected
+                ? scheme.onSurface
+                : (dark ? Colors.white.withValues(alpha: 0.10) : scheme.onSurface.withValues(alpha: 0.08)),
+            width: 0.5,
+          ),
           visualDensity: VisualDensity.compact,
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          backgroundColor: dark ? Colors.white.withValues(alpha: 0.07) : scheme.onSurface.withValues(alpha: 0.05),
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          backgroundColor: dark ? Colors.white.withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.72),
           selectedColor: scheme.onSurface,
           labelStyle: theme.textTheme.labelLarge?.copyWith(
-            fontSize: 13,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
             color: selected ? scheme.surface : scheme.onSurfaceVariant,
           ),
         ),

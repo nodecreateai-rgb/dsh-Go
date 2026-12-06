@@ -31,8 +31,8 @@ class SheetTitleBar extends StatelessWidget {
   static const inset = 20.0;
 
   /// 圆键看得见的直径与可点范围。
-  static const keySize = 32.0;
-  static const _hit = 44.0;
+  static const keySize = 28.0;
+  static const _hit = 38.0;
   static const _slack = (_hit - keySize) / 2;
 
   @override
@@ -43,7 +43,11 @@ class SheetTitleBar extends StatelessWidget {
     final canGoBack = sheet?.canPop ?? false;
     final close = SheetDismissScope.of(context) == SheetDismissal.button;
     final trailing = close || actions.isNotEmpty;
-    final style = theme.textTheme.titleLarge;
+    final style = theme.textTheme.titleLarge?.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.2,
+    );
     final wraps = maxLines != 1;
     // Wrapping: the first line's centre and the keys' centre on one level.
     var titleTop = 0.0;
@@ -55,7 +59,7 @@ class SheetTitleBar extends StatelessWidget {
     }
     Widget key(Widget child) => child.withTopInset(keyTop);
     return Padding(
-      padding: EdgeInsets.fromLTRB(canGoBack ? inset - _slack : inset, 0, trailing ? inset - _slack : inset, 8),
+      padding: EdgeInsets.fromLTRB(canGoBack ? inset - _slack : inset, 0, trailing ? inset - _slack : inset, 6),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: _hit),
         child: Row(
@@ -139,16 +143,23 @@ class SheetIconButton extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onPressed,
           child: SizedBox.square(
-            dimension: 44,
+            dimension: 38,
             child: Center(
               child: DecoratedBox(
                 decoration: ShapeDecoration(
-                  color: scheme.onSurface.withValues(alpha: dark ? 0.10 : 0.06),
-                  shape: const CircleBorder(),
+                  color: scheme.onSurface.withValues(alpha: dark ? 0.09 : 0.055),
+                  shape: CircleBorder(
+                    side: BorderSide(
+                      color: dark
+                          ? Colors.white.withValues(alpha: 0.09)
+                          : scheme.onSurface.withValues(alpha: 0.075),
+                      width: 0.5,
+                    ),
+                  ),
                 ),
                 child: SizedBox.square(
                   dimension: SheetTitleBar.keySize,
-                  child: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                  child: Icon(icon, size: 14, color: scheme.onSurfaceVariant),
                 ),
               ),
             ),

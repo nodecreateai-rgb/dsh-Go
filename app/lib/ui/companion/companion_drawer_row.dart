@@ -61,7 +61,7 @@ class CompanionDrawerRow extends ConsumerWidget {
       _ when here => l10n.companionDrawerHere,
       _ => null,
     };
-    final shape = Squircle.border(AppShape.md);
+    final shape = RoundedSuperellipseBorder(borderRadius: const BorderRadius.all(Radius.circular(9.5)));
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
       child: Semantics(
@@ -69,54 +69,71 @@ class CompanionDrawerRow extends ConsumerWidget {
         label: [title, ?note].join(l10n.shellSemanticsSeparator),
         onTap: onTap,
         excludeSemantics: true,
-        // A row on the list's own grid, not a card: the search bar above stays
-        // the drawer's one box, and her name sits on the 20 line.
         child: Material(
           type: MaterialType.transparency,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
             customBorder: shape,
-            // Grows with enlarged text instead of clipping it.
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: const BoxConstraints(minHeight: 35),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 child: Row(
                   children: [
+                    DecoratedBox(
+                      decoration: const ShapeDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF3B82F6), Color(0xFF7C3AED)],
+                        ),
+                        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(7))),
+                      ),
+                      child: const SizedBox.square(
+                        dimension: 22,
+                        child: Icon(AppIcons.providers, size: 12.5, color: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Text(
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontSize: 15,
-                          height: 1.4,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 13.5,
+                          height: 1.3,
                           color: scheme.onSurface,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
                     if (note != null) ...[
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 6),
                       if (reminder != null)
                         Padding(
-                          padding: const EdgeInsets.only(right: 5),
-                          child: Icon(AppIcons.reminder, size: 14, color: colors.textTertiary),
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Icon(AppIcons.reminder, size: 12.5, color: colors.textTertiary),
                         )
                       else
                         const Padding(
-                          padding: EdgeInsets.only(right: 7),
-                          child: StatusDot(tone: StatusTone.ok, size: 6),
+                          padding: EdgeInsets.only(right: 5),
+                          child: StatusDot(tone: StatusTone.ok, size: 5),
                         ),
                       Text(
                         note,
                         maxLines: 1,
-                        style: theme.textTheme.labelMedium?.copyWith(
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 11,
                           color: colors.textTertiary,
-                          fontWeight: FontWeight.w400,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
+                    const SizedBox(width: 3),
+                    Icon(AppIcons.disclosure, size: 12.5, color: colors.textTertiary),
                   ],
                 ),
               ),

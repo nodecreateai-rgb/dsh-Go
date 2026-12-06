@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdir, readdir, rename, rmdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -340,13 +341,13 @@ test('screen RPC uses the existing Agent queue and drops a peer retired during r
   const pending = f.call({ kind: 'companion-screen-line', ...line(f.agent.id) });
   await reached.promise;
   await f.owner.dispose(); releaseResolve.resolve();
-  assert.deepEqual(await pending, { accepted: true });
+  await assert.rejects(pending, error => error.code === 'companion/screen-line-dropped');
   assert.equal(screenEvents(f.agent.session).length, 1);
   assert.deepEqual(f.prompts, []);
   assert.equal(f.requests.length, 0);
 });
 
-test('a replaced Agent cannot receive a screen line even when its connected peer receives a handled receipt', options, async t => {
+test('a connected peer can replay a screen line after its resolved Agent was replaced', options, async t => {
   const reached = Promise.withResolvers(), release = Promise.withResolvers();
   let held = false;
   const f = await rpcFixture(t, { resolveAgent: async (_id, { agent }) => {
@@ -368,9 +369,14 @@ test('a replaced Agent cannot receive a screen line even when its connected peer
   assert.equal(f.ctx.agents.get(pending.sessionId), resumed.agent);
   assert.equal(f.owner.signal.aborted, false);
   release.resolve();
-  assert.deepEqual(await receipt, { accepted: true });
+  await assert.rejects(receipt, error => error.code === 'companion/screen-line-dropped');
   assert.deepEqual(screenEvents(f.agent.session).map(event => event.data.message.id), [saved.id]);
   assert.deepEqual(screenEvents(resumed.agent.session).map(event => event.data.message.id), [saved.id]);
+  held = false;
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await f.call({ kind: 'companion-screen-line', ...pending }), { accepted: true });
+  }
+  assert.deepEqual(screenEvents(resumed.agent.session).map(event => event.data.message.id), [saved.id, pending.id]);
   assert.deepEqual(f.prompts, []);
   assert.equal(f.requests.length, 0);
 });
@@ -412,6 +418,39 @@ test('screen line is ordinary durable assistant history without a new model call
   assert.notEqual(resumed.agent, f.agent);
   assert.equal((await replacement.append(item)).status, 'duplicate', 'cold Agent reconstructs dedup from stored history');
   assert.equal(screenEvents(resumed.agent.session).length, 1);
+});
+
+test('a repeated screen line reaches storage after its first checkpoint fails', options, async t => {
+  const f = await fixture(t), saved = line(f.agent.id, '已经存好的那句。'), item = line(f.agent.id);
+  assert.equal((await f.screen.append(saved)).status, 'appended');
+  const root = join(f.home, 'sessions');
+  const logs = (await readdir(root, { recursive: true })).filter(name => name.endsWith('.jsonl'));
+  assert.equal(logs.length, 1);
+  const log = join(root, logs[0]), held = log + '-held';
+  await rename(log, held);
+  try {
+    // Only the temporary session log is unwritable. Keep its real owner and admission state live.
+    await mkdir(log);
+    assert.equal((await f.screen.append(item)).status, 'dropped');
+    assert.equal(screenEvents(f.agent.session).length, 2);
+    assert.equal((await f.screen.append(saved)).status, 'duplicate', 'the earlier line is already durable');
+  } finally {
+    await rmdir(log);
+    await rename(held, log);
+  }
+  async function diskIds() {
+    const reader = await f.ctx.sessionPersistence.open(f.agent.id, 'read');
+    try {
+      const log = await reader.read();
+      return log.events.filter(event => event.type === 'assistant/message')
+        .map(event => event.data.message.id);
+    } finally { await reader.close(); }
+  }
+  assert.deepEqual(await diskIds(), [saved.id]);
+  assert.equal((await f.screen.append(item)).status, 'duplicate');
+  assert.deepEqual(await diskIds(), [saved.id, item.id], 'retrying the same ID must checkpoint the existing line');
+  assert.equal(screenEvents(f.agent.session).length, 2);
+  assert.equal(f.requests.length, 0);
 });
 
 test('screen detail survives JSONL and cold replay without changing the spoken words', options, async t => {

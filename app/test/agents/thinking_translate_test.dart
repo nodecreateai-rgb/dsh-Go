@@ -6,6 +6,7 @@
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/cot_translation_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
+import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/chat/widgets/thinking_pill.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -48,9 +49,20 @@ class _Translator {
   }
 }
 
+class _ManualSettings extends SettingsController {
+  @override
+  AppSettings build() => const AppSettings(translateReasoning: false, loaded: true);
+}
+
+class _AutoSettings extends SettingsController {
+  @override
+  AppSettings build() => const AppSettings(translateReasoning: true, loaded: true);
+}
+
 Widget _app(
   String reasoning, {
   bool streaming = false,
+  bool autoTranslate = false,
   CotTranslationLimits? limits = _limits,
   _Translator? translator,
   Brightness brightness = Brightness.light,
@@ -68,6 +80,7 @@ Widget _app(
   ),
   brightness: brightness,
   overrides: [
+    settingsProvider.overrideWith(() => autoTranslate ? _AutoSettings() : _ManualSettings()),
     currentSessionProvider.overrideWith(() => FixedSession('s1')),
     cotTranslationProvider.overrideWith((ref) async => limits),
     reasoningTranslatorProvider.overrideWithValue((translator ?? _Translator()).call),
@@ -95,6 +108,27 @@ Future<void> _translateAndFoldWhileStreaming(WidgetTester tester, _Translator tr
 
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('auto-translate starts once on expand and respects switching back to original', (tester) async {
+    final translator = _Translator();
+    await tester.pumpWidget(_app(_english, autoTranslate: true, translator: translator));
+    await pumpFrames(tester, 2);
+    expect(translator.asked, isEmpty);
+    await _expand(tester);
+    await pumpFrames(tester, 4);
+    expect(translator.asked, hasLength(2));
+    expect(find.textContaining('只发出一次请求'), findsOneWidget);
+    await tester.tap(find.text('查看原文'));
+    await pumpFrames(tester, 2);
+    expect(find.textContaining('double taps'), findsOneWidget);
+    // Collapsing and reopening does not re-trigger auto-translation once toggled back.
+    await tester.tap(find.text('思考'));
+    await pumpFrames(tester, 6);
+    await _expand(tester);
+    await pumpFrames(tester, 2);
+    expect(find.textContaining('double taps'), findsOneWidget);
+    expect(translator.asked, hasLength(2));
+  });
 
   testWidgets('translate, show the original, back to the translation', (tester) async {
     final translator = _Translator();

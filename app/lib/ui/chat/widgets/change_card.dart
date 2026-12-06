@@ -9,6 +9,7 @@ import '../diff_page.dart';
 import '../turn_summary.dart';
 import 'chat_card.dart';
 import '../../common/brief_notice.dart';
+import '../../common/code_file_icon.dart';
 
 /// 一轮结束时的**改动卡**:改了哪些文件、各自 +/−,是改动详情页的入口。
 ///
@@ -74,8 +75,32 @@ class _FileRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final directory = file.directory;
     void copy() => copyPath(context, file.path);
+
+    final Widget leadingIcon =
+        CodeFileIcon.maybe(nameOrPath: file.fileName, size: 22, radius: 6.5) ??
+        SizedBox.square(
+          dimension: 22,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: (file.created ? dsh.success : colors.onSurfaceVariant).withValues(alpha: dark ? 0.14 : 0.09),
+              shape: Squircle.border(
+                6.5,
+                side: BorderSide(
+                  color: (file.created ? dsh.success : colors.onSurfaceVariant).withValues(alpha: dark ? 0.26 : 0.18),
+                  width: 0.5,
+                ),
+              ),
+            ),
+            child: Icon(
+              file.created ? AppIcons.fileNew : AppIcons.document,
+              size: 13,
+              color: file.created ? dsh.success : dsh.textTertiary,
+            ),
+          ),
+        );
 
     return Semantics(
       button: true,
@@ -87,17 +112,13 @@ class _FileRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: copy,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: const BoxConstraints(minHeight: 35),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: ChatCard.inset),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
               children: [
-                Icon(
-                  file.created ? AppIcons.fileNew : AppIcons.document,
-                  size: 20,
-                  color: file.created ? dsh.success : dsh.textTertiary,
-                ),
-                const SizedBox(width: 8),
+                leadingIcon,
+                const SizedBox(width: 9),
                 // One line: the name, then the directory, which gives way
                 // first when the line runs out.
                 Expanded(
@@ -106,21 +127,52 @@ class _FileRow extends StatelessWidget {
                       children: [
                         TextSpan(text: file.fileName),
                         if (file.created)
-                          TextSpan(
-                            text: l10n.chatNewFileSuffix,
-                            style: theme.textTheme.labelSmall?.copyWith(color: dsh.success),
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 5),
+                              child: DecoratedBox(
+                                decoration: ShapeDecoration(
+                                  color: dsh.success.withValues(alpha: dark ? 0.16 : 0.10),
+                                  shape: RoundedSuperellipseBorder(
+                                    borderRadius: const BorderRadius.all(Radius.circular(4.5)),
+                                    side: BorderSide(
+                                      color: dsh.success.withValues(alpha: dark ? 0.30 : 0.22),
+                                      width: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
+                                  child: Text(
+                                    l10n.chatNewFileSuffix.trim(),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontSize: 9.8,
+                                      fontWeight: FontWeight.w600,
+                                      color: dsh.success,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         if (directory.isNotEmpty)
                           TextSpan(
                             text: '  $directory',
-                            style: AppType.mono(size: 11.5, height: 1.35, color: dsh.textTertiary),
+                            style: AppType.mono(size: 11, height: 1.35, color: dsh.textTertiary),
                           ),
                       ],
                     ),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.3, color: colors.onSurface),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 13.2,
+                      fontWeight: FontWeight.w500,
+                      height: 1.28,
+                      color: colors.onSurface,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -144,22 +196,24 @@ class DiffCounts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dsh = DshColors.of(context);
-    final mono = AppType.tabular(AppType.monoLabel(weight: FontWeight.w500));
-    return Text.rich(
-      TextSpan(
-        children: [
-          if (added > 0 || removed == 0)
-            TextSpan(
-              text: '+$added',
-              style: mono.copyWith(color: dsh.success),
-            ),
-          if (removed > 0)
-            TextSpan(
-              text: '${added > 0 ? ' ' : ''}−$removed',
-              style: mono.copyWith(color: dsh.danger),
-            ),
-        ],
+    final mono = AppType.tabular(AppType.mono(size: 11, weight: FontWeight.w600, height: 1.2));
+    Widget chip(String text, Color color) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.11),
+        borderRadius: const BorderRadius.all(Radius.circular(5)),
       ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        child: Text(text, style: mono.copyWith(color: color)),
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (added > 0 || removed == 0) chip('+$added', dsh.success),
+        if ((added > 0 || removed == 0) && removed > 0) const SizedBox(width: 4),
+        if (removed > 0) chip('−$removed', dsh.danger),
+      ],
     );
   }
 }

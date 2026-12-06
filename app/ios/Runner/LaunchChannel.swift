@@ -633,3 +633,340 @@ final class StartupWatch {
     ].joined(separator: "\n")
   }
 }
+
+// MARK: - dsh/media_video
+
+/// In-app video and audio playback for chat media cards and file previews (`lib/media/video.dart`).
+final class MediaVideoChannel {
+  private static let posterSide: CGFloat = 960
+
+  private let channel: FlutterMethodChannel
+  private let textures: any FlutterTextureRegistry
+  private var players: [Int64: MediaVideoPlayer] = [:]
+
+  init(messenger: any FlutterBinaryMessenger, textures: any FlutterTextureRegistry) {
+    channel = FlutterMethodChannel(name: "dsh/media_video", binaryMessenger: messenger)
+    self.textures = textures
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return result(FlutterMethodNotImplemented) }
+      self.handle(call, result: result)
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = arguments(call)
+    let id = (args["texture"] as? NSNumber)?.int64Value ?? -1
+    switch call.method {
+    case "open":
+      open(args["path"] as? String, audioOnly: (args["audio"] as? NSNumber)?.boolValue ?? false, result: result)
+    case "poster":
+      guard let path = Self.validPath(args["path"] as? String) else { return result(nil) }
+      DispatchQueue.global(qos: .userInitiated).async {
+        let data = Self.poster(path: path)
+        onMain { result(data.map { FlutterStandardTypedData(bytes: $0) }) }
+      }
+    case "play":
+      guard let player = players[id] else {
+        return result(FlutterError(code: "closed", message: nil, details: nil))
+      }
+      player.play()
+      result(nil)
+    case "pause":
+      guard let player = players[id] else {
+        return result(FlutterError(code: "closed", message: nil, details: nil))
+      }
+      player.pause()
+      result(nil)
+    case "seek":
+      guard let player = players[id] else {
+        return result(FlutterError(code: "closed", message: nil, details: nil))
+      }
+      let ms = (args["positionMs"] as? NSNumber)?.int64Value ?? 0
+      player.seek(ms: ms)
+      result(nil)
+    case "speed":
+      guard let player = players[id] else {
+        return result(FlutterError(code: "closed", message: nil, details: nil))
+      }
+      let rate = (args["speed"] as? NSNumber)?.floatValue ?? 1
+      player.setSpeed(rate)
+      result(nil)
+    case "state":
+      guard let player = players[id] else { return result(nil) }
+      result(player.currentState())
+    case "close":
+      close(id)
+      result(nil)
+    default: result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private static func validPath(_ path: String?) -> String? {
+    guard let path, path.hasPrefix("/"), !path.contains("\0"),
+      FileManager.default.isReadableFile(atPath: path) else { return nil }
+    return path
+  }
+
+  private func open(_ path: String?, audioOnly: Bool, result: @escaping FlutterResult) {
+    guard let path = Self.validPath(path) else {
+      return result(FlutterError(code: "unsupported", message: nil, details: nil))
+    }
+    let player = MediaVideoPlayer(url: URL(fileURLWithPath: path), audioOnly: audioOnly)
+    let id = textures.register(player)
+    players[id] = player
+    player.onFrame = { [weak self] in self?.textures.textureFrameAvailable(id) }
+    player.prepare { [weak self] info in
+      guard let self, self.players[id] === player else { return }
+      guard let info else {
+        self.close(id)
+        return result(FlutterError(code: "unsupported", message: nil, details: nil))
+      }
+      var reply: [String: Any] = [
+        "texture": id,
+        "width": info.width,
+        "height": info.height,
+        "durationMs": info.durationMs,
+        "rotation": 0,
+      ]
+      if let title = info.title, !title.isEmpty { reply["title"] = title }
+      if let artist = info.artist, !artist.isEmpty { reply["artist"] = artist }
+      if let artwork = info.artwork, !artwork.isEmpty {
+        reply["artwork"] = FlutterStandardTypedData(bytes: artwork)
+      }
+      result(reply)
+    }
+  }
+
+  private func close(_ id: Int64) {
+    guard let player = players.removeValue(forKey: id) else { return }
+    player.close()
+    textures.unregisterTexture(id)
+  }
+
+  private static func poster(path: String) -> Data? {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+    guard asset.isPlayable, !asset.tracks(withMediaType: .video).isEmpty else { return nil }
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.maximumSize = CGSize(width: posterSide, height: posterSide)
+    guard let frame = try? generator.copyCGImage(at: .zero, actualTime: nil) else { return nil }
+    return UIImage(cgImage: frame).jpegData(compressionQuality: 0.82)
+  }
+}
+
+private final class MediaVideoPlayer: NSObject, FlutterTexture {
+  struct Info {
+    let width: Int
+    let height: Int
+    let durationMs: Int
+    let title: String?
+    let artist: String?
+    let artwork: Data?
+  }
+
+  var onFrame: (() -> Void)?
+
+  private let asset: AVURLAsset
+  private let audioOnly: Bool
+  private let player = AVPlayer()
+  private let audio = IOSAudioSessionLease(role: .nativeMedia)
+  private let lock = NSLock()
+  private var latest: CVPixelBuffer?
+  private var output: AVPlayerItemVideoOutput?
+  private var link: CADisplayLink?
+  private var statusWatch: NSKeyValueObservation?
+  private var answer: ((Info?) -> Void)?
+  private var durationMs = 0
+  private var speed: Float = 1
+  private var closed = false
+
+  init(url: URL, audioOnly: Bool) {
+    asset = AVURLAsset(url: url)
+    self.audioOnly = audioOnly
+    super.init()
+    audio.onRevoked = { [weak self] _ in self?.pause() }
+  }
+
+  func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let latest else { return nil }
+    return Unmanaged.passRetained(latest)
+  }
+
+  func prepare(_ done: @escaping (Info?) -> Void) {
+    answer = done
+    asset.loadValuesAsynchronously(forKeys: ["playable", "tracks", "duration", "commonMetadata"]) { [weak self] in
+      onMain { self?.assetLoaded() }
+    }
+  }
+
+  private func assetLoaded() {
+    guard !closed else { return }
+    var failure: NSError?
+    let ok = asset.statusOfValue(forKey: "tracks", error: &failure) == .loaded
+      && asset.statusOfValue(forKey: "duration", error: &failure) == .loaded
+      && asset.isPlayable
+    guard ok else { return finishPrepare(nil) }
+    let seconds = CMTimeGetSeconds(asset.duration)
+    let duration = seconds.isFinite && seconds > 0 ? Int((seconds * 1000).rounded()) : 0
+    durationMs = duration
+
+    let videoTrack = audioOnly ? nil : asset.tracks(withMediaType: .video).first
+    if !audioOnly && videoTrack == nil { return finishPrepare(nil) }
+    if audioOnly && asset.tracks(withMediaType: .audio).isEmpty { return finishPrepare(nil) }
+
+    var width = 0
+    var height = 0
+    if let track = videoTrack {
+      let shown = track.naturalSize.applying(track.preferredTransform)
+      width = Int(abs(shown.width).rounded())
+      height = Int(abs(shown.height).rounded())
+      guard width > 0, height > 0 else { return finishPrepare(nil) }
+    }
+
+    let item = AVPlayerItem(asset: asset)
+    if let track = videoTrack, !track.preferredTransform.isIdentity {
+      item.videoComposition = AVVideoComposition(propertiesOf: asset)
+    }
+    if !audioOnly {
+      let videoOutput = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+      ])
+      item.add(videoOutput)
+      output = videoOutput
+    }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(ended), name: .AVPlayerItemDidPlayToEndTime, object: item)
+    player.actionAtItemEnd = .pause
+    player.replaceCurrentItem(with: item)
+
+    let meta = asset.commonMetadata
+    let title = meta.first(where: { $0.commonKey == .commonKeyTitle })?.stringValue
+    let artist = meta.first(where: { $0.commonKey == .commonKeyArtist })?.stringValue
+    let artwork = meta.first(where: { $0.commonKey == .commonKeyArtwork })?.dataValue
+    let info = Info(width: width, height: height, durationMs: duration, title: title, artist: artist, artwork: artwork)
+
+    statusWatch = item.observe(\.status, options: [.initial, .new]) { [weak self] observed, _ in
+      onMain {
+        guard let self, !self.closed else { return }
+        switch observed.status {
+        case .readyToPlay:
+          self.statusWatch = nil
+          self.pullFrame()
+          self.finishPrepare(info)
+        case .failed:
+          self.statusWatch = nil
+          self.finishPrepare(nil)
+        default: break
+        }
+      }
+    }
+  }
+
+  private func finishPrepare(_ info: Info?) {
+    let done = answer
+    answer = nil
+    done?(info)
+  }
+
+  func play() {
+    guard !closed else { return }
+    audio.setOutputStop { [player] in player.pause() }
+    if !audio.isHeld || !audio.isValid {
+      if audio.isHeld { audio.release() }
+      _ = try? audio.acquire()
+    }
+    if let item = player.currentItem {
+      let current = CMTimeGetSeconds(item.currentTime())
+      let total = CMTimeGetSeconds(item.duration)
+      if current.isFinite, total.isFinite, total > 0, current >= total - 0.05 {
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+      }
+    }
+    startDisplayLink()
+    player.playImmediately(atRate: speed)
+  }
+
+  func pause() {
+    guard !closed else { return }
+    player.pause()
+    link?.isPaused = true
+    audio.release()
+  }
+
+  func seek(ms: Int64) {
+    guard !closed else { return }
+    let clamped = max(0, ms)
+    let target = CMTime(value: clamped, timescale: 1000)
+    player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+      onMain { self?.pullFrame() }
+    }
+  }
+
+  func setSpeed(_ rate: Float) {
+    guard !closed, rate.isFinite else { return }
+    speed = min(max(rate, 0.25), 4.0)
+    if player.rate != 0 { player.rate = speed }
+  }
+
+  func currentState() -> [String: Any] {
+    let seconds = CMTimeGetSeconds(player.currentTime())
+    let posMs = seconds.isFinite && seconds > 0 ? Int((seconds * 1000).rounded()) : 0
+    return [
+      "positionMs": posMs,
+      "durationMs": durationMs,
+      "playing": player.rate != 0 && player.timeControlStatus != .paused,
+    ]
+  }
+
+  func close() {
+    guard !closed else { return }
+    closed = true
+    statusWatch = nil
+    finishPrepare(nil)
+    NotificationCenter.default.removeObserver(self)
+    link?.invalidate()
+    link = nil
+    player.pause()
+    player.replaceCurrentItem(with: nil)
+    audio.release()
+    lock.lock()
+    latest = nil
+    lock.unlock()
+  }
+
+  private func startDisplayLink() {
+    guard !audioOnly else { return }
+    if let link {
+      link.isPaused = false
+      return
+    }
+    let next = CADisplayLink(target: self, selector: #selector(tick))
+    next.add(to: .main, forMode: .common)
+    link = next
+  }
+
+  @objc private func tick() { pullFrame() }
+
+  private func pullFrame() {
+    guard !closed, let output else { return }
+    let time = output.itemTime(forHostTime: CACurrentMediaTime())
+    guard output.hasNewPixelBuffer(forItemTime: time),
+      let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
+    lock.lock()
+    latest = buffer
+    lock.unlock()
+    onFrame?()
+  }
+
+  @objc private func ended() {
+    onMain { [weak self] in
+      guard let self, !self.closed else { return }
+      self.player.pause()
+      self.link?.isPaused = true
+      self.audio.release()
+    }
+  }
+}

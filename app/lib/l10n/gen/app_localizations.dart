@@ -7331,19 +7331,19 @@ abstract class L10n {
   /// No description provided for @chatRegeneratedInNewChat.
   ///
   /// In zh, this message translates to:
-  /// **'已在新对话中重新回答'**
+  /// **'正在重新回答'**
   String get chatRegeneratedInNewChat;
 
   /// No description provided for @chatOpenedInNewChatReattach.
   ///
   /// In zh, this message translates to:
-  /// **'已开新对话，附件需重新添加'**
+  /// **'发送后保留为新版本，附件需重新添加'**
   String get chatOpenedInNewChatReattach;
 
   /// No description provided for @chatOpenedInNewChat.
   ///
   /// In zh, this message translates to:
-  /// **'已在新对话中打开'**
+  /// **'正在编辑，发送后保留为新版本'**
   String get chatOpenedInNewChat;
 
   /// No description provided for @chatForkQueuedLeft.
@@ -8618,6 +8618,18 @@ abstract class L10n {
   /// **'重新回答'**
   String get chatRegenerate;
 
+  /// No description provided for @chatPreviousReplyVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一版回答'**
+  String get chatPreviousReplyVersion;
+
+  /// No description provided for @chatNextReplyVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一版回答'**
+  String get chatNextReplyVersion;
+
   /// No description provided for @chatBranchFromHere.
   ///
   /// In zh, this message translates to:
@@ -8633,7 +8645,7 @@ abstract class L10n {
   /// No description provided for @chatRegenerateHint.
   ///
   /// In zh, this message translates to:
-  /// **'在新对话中重新生成，原对话不变'**
+  /// **'保留原回答，在同一对话里切换版本'**
   String get chatRegenerateHint;
 
   /// No description provided for @chatBranchHint.
@@ -8645,7 +8657,7 @@ abstract class L10n {
   /// No description provided for @chatEditResendHint.
   ///
   /// In zh, this message translates to:
-  /// **'在新对话中改写，原对话不变（附件需重选）'**
+  /// **'在输入框修改，重发后可切换版本；附件需重新添加'**
   String get chatEditResendHint;
 
   /// No description provided for @chatSaveToPhotos.
@@ -9091,6 +9103,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'{name}，{description}'**
   String chatArtifactSemantics(String name, String description);
+
+  /// No description provided for @chatPasteImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴图片'**
+  String get chatPasteImage;
+
+  /// No description provided for @chatClipboardNoImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪贴板里没有图片'**
+  String get chatClipboardNoImage;
 
   /// No description provided for @commonCancel.
   ///
@@ -21072,6 +21096,18 @@ abstract class L10n {
   /// **'开启后，Shift+Enter 换行。屏幕键盘仍换行；Ctrl/⌘+Enter 始终可发送。'**
   String get hubHardwareEnterSendsHint;
 
+  /// No description provided for @hubTranslateReasoning.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开思考时默认翻译'**
+  String get hubTranslateReasoning;
+
+  /// No description provided for @hubTranslateReasoningHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开外文思考过程时自动译为当前界面语言，随时可切回原文。'**
+  String get hubTranslateReasoningHint;
+
   /// No description provided for @hubQuickPanel.
   ///
   /// In zh, this message translates to:
@@ -21357,7 +21393,7 @@ abstract class L10n {
   /// No description provided for @iosPhoneLinkIntro.
   ///
   /// In zh, this message translates to:
-  /// **'通过本机开发者服务读屏、点按与输入，无需一直连电脑。请先开启开发者模式，并接通 LocalDevVPN。\n\n每个任务首次授权一次，单次最长 30 分钟，可随时暂停。'**
+  /// **'通过本机开发者服务读屏、点按与输入，无需一直连电脑。请先开启开发者模式，并接通本机开发者通道或 LocalDevVPN。\n\n开启后可持续操控，无 30 分钟时长限制，也无需每次任务重复弹窗；可随时暂停或关闭连接。'**
   String get iosPhoneLinkIntro;
 
   /// No description provided for @iosPhoneLinkUnavailable.
@@ -21479,6 +21515,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'当前开发者服务不支持此 CoreDevice 连接（已有镜像时重下未必有效）。\n\n请改用 XCTest 增强或手动操作。'**
   String get iosPhoneLinkErrorServices;
+
+  /// No description provided for @iosPhoneLinkErrorDdiAlreadyPresent.
+  ///
+  /// In zh, this message translates to:
+  /// **'开发者镜像已挂载，但当前连接未看到全部服务；请确认开发者模式已开启并重试「检查」，若仍失败可重启手机后重试。'**
+  String get iosPhoneLinkErrorDdiAlreadyPresent;
 
   /// No description provided for @iosPhoneLinkDdi.
   ///
@@ -21603,7 +21645,7 @@ abstract class L10n {
   /// No description provided for @iosPhoneLinkErrorStorage.
   ///
   /// In zh, this message translates to:
-  /// **'保存失败：「记住在这台手机上」需设手机锁屏密码。'**
+  /// **'保存配对凭据失败；可先改选「只用这一次」，或检查应用签名与钥匙串权限。'**
   String get iosPhoneLinkErrorStorage;
 
   /// No description provided for @iosPhoneLinkErrorPairingRequired.
@@ -21821,6 +21863,156 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'重新准备画中画'**
   String get iosPetPipReopen;
+
+  /// No description provided for @iosPhoneLinkAutoFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动发现配对凭据'**
+  String get iosPhoneLinkAutoFound;
+
+  /// No description provided for @iosPhoneLinkAutoFoundHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 App 文稿或「用 DSH Go 打开」的文件中找到了有效配对文件，可一键导入。'**
+  String get iosPhoneLinkAutoFoundHint;
+
+  /// No description provided for @iosPhoneLinkAutoImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'一键导入'**
+  String get iosPhoneLinkAutoImport;
+
+  /// No description provided for @iosPhoneLinkTunnelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机开发者通道'**
+  String get iosPhoneLinkTunnelTitle;
+
+  /// No description provided for @iosPhoneLinkTunnelReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'通道已就绪（10.7.0.1 可达），可直接检查连接'**
+  String get iosPhoneLinkTunnelReady;
+
+  /// No description provided for @iosPhoneLinkTunnelBuiltinReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置通道运行中（不影响其他网络）'**
+  String get iosPhoneLinkTunnelBuiltinReady;
+
+  /// No description provided for @iosPhoneLinkTunnelBuiltinStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持内置本机通道，无需安装第三方 VPN App'**
+  String get iosPhoneLinkTunnelBuiltinStopped;
+
+  /// No description provided for @iosPhoneLinkTunnelStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启内置通道'**
+  String get iosPhoneLinkTunnelStart;
+
+  /// No description provided for @iosPhoneLinkTunnelStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止通道'**
+  String get iosPhoneLinkTunnelStop;
+
+  /// No description provided for @iosPhoneLinkTunnelConflictTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到其他 VPN 正在运行'**
+  String get iosPhoneLinkTunnelConflictTitle;
+
+  /// No description provided for @iosPhoneLinkTunnelConflictHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'不会自动挤掉你的 VPN。推荐复制分流规则放行 10.7.0.1 实现永久共存，也可按需临时切换（用完自动释放）。'**
+  String get iosPhoneLinkTunnelConflictHint;
+
+  /// No description provided for @iosPhoneLinkTunnelCopyRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制分流规则'**
+  String get iosPhoneLinkTunnelCopyRule;
+
+  /// No description provided for @iosPhoneLinkTunnelRuleCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制分流规则（IP-CIDR,10.7.0.1/32,DIRECT），添加到 Shadowrocket / Clash / Surge / Quantumult X 即可共存'**
+  String get iosPhoneLinkTunnelRuleCopied;
+
+  /// No description provided for @iosPhoneLinkTunnelTempSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时切换'**
+  String get iosPhoneLinkTunnelTempSwitch;
+
+  /// No description provided for @iosPhoneLinkTunnelExternalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前签名未包含内置通道权限；可打开 LocalDevVPN，或在你的 VPN 中添加 10.7.0.1/32 规则共存。'**
+  String get iosPhoneLinkTunnelExternalHint;
+
+  /// No description provided for @iosPhoneLinkTunnelOpenExternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开 LocalDevVPN'**
+  String get iosPhoneLinkTunnelOpenExternal;
+
+  /// No description provided for @iosPhoneLinkErrorVpnConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到其他 VPN 正在运行；请添加分流规则共存，或点「临时切换」确认接管。'**
+  String get iosPhoneLinkErrorVpnConflict;
+
+  /// No description provided for @iosPhoneLinkErrorTunnelAppMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'未检测到 LocalDevVPN；可先在你的 VPN 里添加 10.7.0.1/32 分流规则，或安装 LocalDevVPN。'**
+  String get iosPhoneLinkErrorTunnelAppMissing;
+
+  /// No description provided for @iosPhoneLinkDevModeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开发者模式与 VPN 兼容'**
+  String get iosPhoneLinkDevModeTitle;
+
+  /// No description provided for @iosPhoneLinkDevModeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'路径：系统设置 → 隐私与安全性 → 开发者模式。若找不到该选项，展开下方说明。'**
+  String get iosPhoneLinkDevModeHint;
+
+  /// No description provided for @iosPhoneLinkDevModeOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'去系统设置'**
+  String get iosPhoneLinkDevModeOpen;
+
+  /// No description provided for @iosPhoneLinkDevModeMissingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到「开发者模式」选项？'**
+  String get iosPhoneLinkDevModeMissingTitle;
+
+  /// No description provided for @iosPhoneLinkDevModeMissingBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'iOS 在全新设备上会默认隐藏「开发者模式」入口（苹果不允许第三方 App 静默开启）。\n\n显示方法：\n1. 用数据线连电脑并信任此电脑，或安装任意开发者签名的调试 App（含本机自签 IPA）；\n2. 回到「系统设置 → 隐私与安全性」，划到最底部即可看到「开发者模式」；\n3. 打开开关并按提示重启一次即可永久生效。'**
+  String get iosPhoneLinkDevModeMissingBody;
+
+  /// No description provided for @iosPhoneLinkConfirmEachTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次任务前确认'**
+  String get iosPhoneLinkConfirmEachTask;
+
+  /// No description provided for @iosPhoneLinkConfirmEachTaskHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认关闭：开启手机操控与本机连接后可直接持续操控，无 30 分钟限制；打开后每个新任务开始前会弹窗确认。'**
+  String get iosPhoneLinkConfirmEachTaskHint;
 
   /// No description provided for @launchScreenTitle.
   ///
@@ -27837,7 +28029,7 @@ abstract class L10n {
   /// No description provided for @phoneIosSetupHint.
   ///
   /// In zh, this message translates to:
-  /// **'保持 LocalDevVPN 已连接，首次使用时允许 30 分钟操控。'**
+  /// **'保持开发者通道已连接，开启后即可持续操控，随时可暂停或停止。'**
   String get phoneIosSetupHint;
 
   /// No description provided for @phoneIosReturnHint.
@@ -28923,7 +29115,7 @@ abstract class L10n {
   /// No description provided for @phoneUnlockOwnAppHint.
   ///
   /// In zh, this message translates to:
-  /// **'在 DSH Go 里点按和输入'**
+  /// **'读取和打开 DSH Go 的界面'**
   String get phoneUnlockOwnAppHint;
 
   /// No description provided for @phoneUnlockBusy.
@@ -28983,7 +29175,7 @@ abstract class L10n {
   /// No description provided for @phoneUnlockConfirmOwnAppTitle.
   ///
   /// In zh, this message translates to:
-  /// **'允许 AI 操作 DSH Go 自身？'**
+  /// **'允许 AI 读取 DSH Go 自身？'**
   String get phoneUnlockConfirmOwnAppTitle;
 
   /// No description provided for @phoneUnlockCanTitle.
@@ -29067,7 +29259,7 @@ abstract class L10n {
   /// No description provided for @phoneUnlockOwnAppCan1.
   ///
   /// In zh, this message translates to:
-  /// **'在 DSH Go 里点按和输入，包括修改设置'**
+  /// **'打开 DSH Go 的页面；点按和输入仍然不允许'**
   String get phoneUnlockOwnAppCan1;
 
   /// No description provided for @phoneUnlockOwnAppCan2.
@@ -29079,7 +29271,7 @@ abstract class L10n {
   /// No description provided for @phoneUnlockOwnAppRisk1.
   ///
   /// In zh, this message translates to:
-  /// **'恶意指令可能诱导 AI 批准它自己发起的操作，或关掉确认'**
+  /// **'这些界面里的文字可能夹带误导 AI 的指令'**
   String get phoneUnlockOwnAppRisk1;
 
   /// No description provided for @phoneUnlockOwnAppRisk2.
@@ -38082,6 +38274,18 @@ abstract class L10n {
   /// **'删除文件夹'**
   String get shellDeleteFolder;
 
+  /// No description provided for @shellDeleteFolderConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除「{name}」？'**
+  String shellDeleteFolderConfirmTitle(String name);
+
+  /// No description provided for @shellDeleteFolderConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件夹将被移除，里面的对话会保留在未分类列表中。'**
+  String get shellDeleteFolderConfirmBody;
+
   /// No description provided for @shellDragToReorder.
   ///
   /// In zh, this message translates to:
@@ -40839,7 +41043,7 @@ abstract class L10n {
   /// No description provided for @stateChatNoEarlierHistory.
   ///
   /// In zh, this message translates to:
-  /// **'这条消息前没有可保留的记录，直接新建对话即可'**
+  /// **'缺少这条消息之前的记录，无法继续此操作'**
   String get stateChatNoEarlierHistory;
 
   /// No description provided for @stateCommandNewDescription.

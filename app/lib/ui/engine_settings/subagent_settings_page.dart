@@ -16,6 +16,7 @@ import '../../l10n/l10n.dart';
 import '../../state/engine_settings_state.dart';
 import '../../state/models_state.dart';
 import '../features/feature_kit.dart' show QuietSpinner;
+import '../providers/provider_widgets.dart' show SelectionTick;
 import '../providers/providers_page.dart' show openProviders;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -157,9 +158,15 @@ class _SubagentSettingsPageState extends ConsumerState<SubagentSettingsPage> {
       namespaces: const [SubagentSettingsPage.limitsNs, SubagentSettingsPage.modelsNs],
       builder: (context, settings) {
         const ns = SubagentSettingsPage.limitsNs;
-        SchemaFieldSpec limit(String key) => SchemaFieldSpec(ns, [key], copy: copyOf(ns, [key]));
+        SchemaFieldSpec limit(String key, IconData icon) => SchemaFieldSpec(ns, [key], copy: copyOf(ns, [key]), icon: icon);
         return schemaFormGroups([
-          SchemaFormSection(title: l10n.engineSubagentLimits, fields: [limit('maxDepth'), limit('maxActiveSubagents')]),
+          SchemaFormSection(
+            title: l10n.engineSubagentLimits,
+            fields: [
+              limit('maxDepth', AppIcons.subagents),
+              limit('maxActiveSubagents', AppIcons.team),
+            ],
+          ),
           if (settings.served(SubagentSettingsPage.modelsNs)) ..._modelSections(context, settings),
         ], settings: settings);
       },
@@ -169,7 +176,6 @@ class _SubagentSettingsPageState extends ConsumerState<SubagentSettingsPage> {
   List<SchemaFormSection> _modelSections(BuildContext context, EngineSettings settings) {
     final l10n = context.l10n;
     final colors = DshColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final enabledValue = settings.valueOf(_enabled) == true;
     final on = enabledValue || _pendingOn;
     final allowed = routesOf(settings.valueOf(_allowed));
@@ -181,6 +187,7 @@ class _SubagentSettingsPageState extends ConsumerState<SubagentSettingsPage> {
     final change = feelToggle(canWrite && !saving ? (v) => _toggle(settings, v) : null);
     final switchRow = MergeSemantics(
       child: EngineFieldRow(
+        icon: AppIcons.providers,
         title: enabledCopy.label!,
         subtitle: error ?? (layer == FieldLayer.locked ? lockedHint : null),
         subtitleColor: error != null ? colors.danger : null,
@@ -240,6 +247,7 @@ class _SubagentSettingsPageState extends ConsumerState<SubagentSettingsPage> {
                 selected: allowed.contains(m.route),
                 child: EngineFieldRow(
                   key: ValueKey('model-${m.route.provider}/${m.route.model}'),
+                  icon: AppIcons.modelItem,
                   title: m.name,
                   subtitle: m.available
                       ? (m.name == m.route.model ? null : m.route.model)
@@ -247,9 +255,7 @@ class _SubagentSettingsPageState extends ConsumerState<SubagentSettingsPage> {
                   enabled: canWrite && !saving,
                   chevron: false,
                   onTap: canWrite && !saving ? () => _pick(settings, m.route) : null,
-                  trailing: allowed.contains(m.route)
-                      ? Icon(AppIcons.radioOn, size: 22, color: scheme.primary)
-                      : Icon(AppIcons.radioOff, size: 22, color: colors.textTertiary),
+                  trailing: SelectionTick(checked: allowed.contains(m.route), dimmed: !canWrite || saving),
                 ),
               ),
           ],

@@ -49,6 +49,14 @@ class FakeWebViewController extends PlatformWebViewController {
   final scripts = <String>[];
   int reloads = 0;
   FakeNavigationDelegate? delegate;
+  void Function(PlatformWebViewPermissionRequest request)? permissionHandler;
+
+  @override
+  Future<void> setOnPlatformPermissionRequest(
+    void Function(PlatformWebViewPermissionRequest request) onPermissionRequest,
+  ) async {
+    permissionHandler = onPermissionRequest;
+  }
 
   /// The last insets script the page got (it styles `#dsh-app-insets`).
   String? get insetsScript => scripts.lastWhere((s) => s.contains('dsh-app-insets'), orElse: () => '');

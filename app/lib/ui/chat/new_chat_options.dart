@@ -25,7 +25,7 @@ import '../common/sheet_title_bar.dart';
 import '../features/feature_format.dart';
 import '../features/permission_page.dart' show confirmPermission;
 import '../theme/app_icons.dart';
-import '../theme/theme.dart' show DshThemeStyle, ThemeEmptyLayout;
+import '../theme/theme.dart' show DshColors, DshThemeStyle, ThemeEmptyLayout;
 import 'empty_actions.dart';
 
 /// The longest a single option may grow before its label is cut.
@@ -181,68 +181,247 @@ class NewChatOptions extends ConsumerWidget {
     return () => identical(ref.read(modelSelectionScopeProvider), scope) && ref.read(currentSessionProvider) == null;
   }
 
-  Future<void> _pickPreset(BuildContext context, WidgetRef ref) async {
-    final current = _owner(ref);
-    final presets = newChatPresets(ref.read(agentPresetsProvider).value);
-    final fallback = defaultPreset(presets);
-    if (presets.isEmpty || fallback == null) return;
-    final selected = ref.read(pendingNewChatModesProvider).preset ?? fallback.id;
-    final pick = await showAppSheet<String>(
-      context,
-      isScrollControlled: true,
-      builder: (sheet) => _ChoiceSheet(
-        title: sheet.l10n.viewNewChatPresetTitle,
-        rows: [
-          for (final preset in presets)
-            _Choice(
-              value: preset.id,
-              icon: presetIcon(preset.id),
-              title: agentPresetName(preset),
-              subtitle: preset.broken != null ? sheet.l10n.viewNewChatUnavailable : agentPresetDescription(preset),
-              meta: preset.id == fallback.id ? sheet.l10n.viewNewChatDefault : null,
-              enabled: preset.broken == null,
-            ),
-        ],
-        selected: selected,
-      ),
-    );
-    // The options may be gone by now (a session opened): `ref` with them.
-    if (pick == null || !context.mounted || !current()) return;
-    ref.read(pendingNewChatModesProvider.notifier).selectPreset(pick == fallback.id ? null : pick);
-  }
+  Future<void> _pickPreset(BuildContext context, WidgetRef ref) => pickNewChatPreset(context, ref);
 
   Future<void> _pickPermission(BuildContext context, WidgetRef ref) async {
-    final current = _owner(ref);
-    final state = ref.read(permissionStateProvider(null)).value;
-    if (state == null || state.options.isEmpty) return;
-    final fallback = _readEffectivePermission(ref, state);
-    final selected = ref.read(pendingNewChatModesProvider).permission ?? fallback;
-    final pick = await showAppSheet<String>(
-      context,
-      isScrollControlled: true,
-      builder: (sheet) => _ChoiceSheet(
-        title: sheet.l10n.viewNewChatPermissionTitle,
-        rows: [
-          for (final option in state.options)
-            _Choice(
-              value: option.value,
-              icon: option.value == 'danger-full-access' || option.value == 'auto'
-                  ? AppIcons.securityWarning
-                  : AppIcons.permissions,
-              title: permissionName(option.value, option.name),
-              subtitle: permissionHint(option.value, option.description),
-              meta: option.value == fallback ? sheet.l10n.viewNewChatDefault : null,
+    await pickNewChatPermission(context, ref);
+  }
+}
+
+/// Top context strip docked inside the nested Command Dock tray: host,
+/// workspace, and (on a new chat) agent preset, permissions, and folder —
+/// whisper-light borderless micro-controls modeled after studio command docks.
+class ComposerContextBar extends ConsumerWidget {
+  const ComposerContextBar({
+    super.key,
+    required this.hostIcon,
+    required this.hostLabel,
+    this.onHost,
+    this.workspaceLabel,
+    this.onWorkspace,
+    this.showNewChatModes = false,
+    this.folderLabel,
+    this.onFolder,
+  });
+
+  final IconData hostIcon;
+  final String hostLabel;
+  final VoidCallback? onHost;
+  final String? workspaceLabel;
+  final VoidCallback? onWorkspace;
+  final bool showNewChatModes;
+  final String? folderLabel;
+  final VoidCallback? onFolder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final dsh = DshColors.of(context);
+    final pending = showNewChatModes ? ref.watch(pendingNewChatModesProvider) : null;
+    final presets = showNewChatModes ? newChatPresets(ref.watch(agentPresetsProvider).value) : const <AgentPresetInfo>[];
+    final fallbackPreset = showNewChatModes ? defaultPreset(presets) : null;
+    AgentPresetInfo? shownPreset = fallbackPreset;
+    if (pending != null) {
+      for (final preset in presets) {
+        if (preset.id == pending.preset && preset.broken == null) shownPreset = preset;
+      }
+    }
+    final permissions = showNewChatModes ? ref.watch(permissionStateProvider(null)).value : null;
+    final hasPermissions = permissions != null && permissions.options.isNotEmpty;
+    final local = showNewChatModes && ref.watch(activeConnectionProvider.select((c) => c.value?.isLocal ?? false));
+    final autoApprove = showNewChatModes && ref.watch(settingsProvider.select((s) => s.autoApproveCommands));
+    final safeMode = showNewChatModes && ref.watch(localRuntimeProvider.select((s) => s.status.inSafeMode));
+    final permission = hasPermissions
+        ? pending!.permission ??
+              effectiveNewChatPermission(permissions, local: local, autoApprove: autoApprove, safeMode: safeMode)
+        : null;
+    String? permissionLabel;
+    if (permissions != null && permission != null) {
+      String? hostName;
+      for (final option in permissions.options) {
+        if (option.value == permission) hostName = option.name;
+      }
+      permissionLabel = permissionName(permission, hostName);
+    }
+
+    Widget item({
+      Key? key,
+      required IconData icon,
+      required String label,
+      required String semantics,
+      VoidCallback? onTap,
+      Color? accent,
+    }) {
+      final color = accent ?? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.88);
+      final caret = accent ?? dsh.textTertiary;
+      return Semantics(
+        button: onTap != null,
+        label: semantics,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          key: key,
+          type: MaterialType.transparency,
+          shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(7)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(7)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 12.5, color: color),
+                  const SizedBox(width: 4.5),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 126),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -0.05,
+                        color: color,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 2),
+                    Icon(AppIcons.expand, size: 11, color: caret),
+                  ],
+                ],
+              ),
             ),
+          ),
+        ),
+      );
+    }
+
+    final chips = <Widget>[
+      item(
+        key: const ValueKey('composer-ctx-host'),
+        icon: hostIcon,
+        label: hostLabel,
+        semantics: hostLabel,
+        onTap: onHost,
+      ),
+      if (workspaceLabel != null)
+        item(
+          key: const ValueKey('composer-ctx-workspace'),
+          icon: AppIcons.folderOpen,
+          label: workspaceLabel!,
+          semantics: l10n.viewEmptyWorkspace(workspaceLabel!),
+          onTap: onWorkspace,
+        ),
+      if (showNewChatModes && presets.length > 1 && shownPreset != null)
+        item(
+          key: const ValueKey('new-chat-preset'),
+          icon: presetIcon(shownPreset.id),
+          label: agentPresetName(shownPreset),
+          semantics: '${l10n.featuresAgentPresets}: ${agentPresetName(shownPreset)}',
+          onTap: () => unawaited(pickNewChatPreset(context, ref)),
+        ),
+      if (showNewChatModes && permissionLabel != null)
+        item(
+          key: const ValueKey('new-chat-permission'),
+          icon: permission == 'danger-full-access' ? AppIcons.securityWarning : AppIcons.permissions,
+          label: permissionLabel,
+          semantics: '${l10n.featuresPermissions}: $permissionLabel',
+          accent: permission == 'danger-full-access' ? dsh.warning : null,
+          onTap: () => unawaited(pickNewChatPermission(context, ref)),
+        ),
+      if (showNewChatModes && folderLabel != null && onFolder != null)
+        item(
+          key: const ValueKey('new-chat-folder'),
+          icon: AppIcons.folder,
+          label: folderLabel!,
+          semantics: '${l10n.viewNewChatFolder}: ${folderLabel!}',
+          onTap: onFolder,
+        ),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < chips.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            chips[i],
+          ],
         ],
-        selected: selected,
       ),
     );
-    if (pick == null || pick == selected || !context.mounted || !current()) return;
-    // Full access and auto review ask once, as on the 权限 page.
-    if (pick != fallback && !await confirmPermission(context, pick)) return;
-    if (!context.mounted || !current()) return;
-    ref.read(pendingNewChatModesProvider.notifier).selectPermission(pick == fallback ? null : pick);
   }
+}
+
+/// Opens the new-chat agent preset picker sheet and stores the selection.
+Future<void> pickNewChatPreset(BuildContext context, WidgetRef ref) async {
+  final current = NewChatOptions._owner(ref);
+  final presets = newChatPresets(ref.read(agentPresetsProvider).value);
+  final fallback = defaultPreset(presets);
+  if (presets.isEmpty || fallback == null) return;
+  final selected = ref.read(pendingNewChatModesProvider).preset ?? fallback.id;
+  final pick = await showAppSheet<String>(
+    context,
+    isScrollControlled: true,
+    builder: (sheet) => _ChoiceSheet(
+      title: sheet.l10n.viewNewChatPresetTitle,
+      rows: [
+        for (final preset in presets)
+          _Choice(
+            value: preset.id,
+            icon: presetIcon(preset.id),
+            title: agentPresetName(preset),
+            subtitle: preset.broken != null ? sheet.l10n.viewNewChatUnavailable : agentPresetDescription(preset),
+            meta: preset.id == fallback.id ? sheet.l10n.viewNewChatDefault : null,
+            enabled: preset.broken == null,
+          ),
+      ],
+      selected: selected,
+    ),
+  );
+  if (pick == null || !context.mounted || !current()) return;
+  ref.read(pendingNewChatModesProvider.notifier).selectPreset(pick == fallback.id ? null : pick);
+}
+
+/// Opens the new-chat permission picker sheet and stores the selection.
+Future<void> pickNewChatPermission(BuildContext context, WidgetRef ref) async {
+  final current = NewChatOptions._owner(ref);
+  final state = ref.read(permissionStateProvider(null)).value;
+  if (state == null || state.options.isEmpty) return;
+  final fallback = _readEffectivePermission(ref, state);
+  final selected = ref.read(pendingNewChatModesProvider).permission ?? fallback;
+  final pick = await showAppSheet<String>(
+    context,
+    isScrollControlled: true,
+    builder: (sheet) => _ChoiceSheet(
+      title: sheet.l10n.viewNewChatPermissionTitle,
+      rows: [
+        for (final option in state.options)
+          _Choice(
+            value: option.value,
+            icon: option.value == 'danger-full-access' || option.value == 'auto'
+                ? AppIcons.securityWarning
+                : AppIcons.permissions,
+            title: permissionName(option.value, option.name),
+            subtitle: permissionHint(option.value, option.description),
+            meta: option.value == fallback ? sheet.l10n.viewNewChatDefault : null,
+          ),
+      ],
+      selected: selected,
+    ),
+  );
+  if (pick == null || pick == selected || !context.mounted || !current()) return;
+  if (pick != fallback && !await confirmPermission(context, pick)) return;
+  if (!context.mounted || !current()) return;
+  ref.read(pendingNewChatModesProvider.notifier).selectPermission(pick == fallback ? null : pick);
 }
 
 class _Choice {

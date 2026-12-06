@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/session_attention_state.dart';
-import '../../common/capsule_chip.dart';
 import '../../common/read_list_status.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
@@ -41,31 +40,90 @@ class DrawerFilterBar extends ConsumerWidget {
       _ => f.label,
     };
     final theme = Theme.of(context);
-    // On the drawer's glass the chips' opaque canvas would hide their faint
-    // fill (the capsule clears it only in dark mode).
-    return Theme(
-      data: theme.copyWith(canvasColor: Colors.transparent),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
-        child: Row(
-          children: [
-            for (final (i, f) in DrawerFilter.values.indexed) ...[
-              if (i > 0) const SizedBox(width: gap),
-              Semantics(
-                label: l10n.shellFilterLabel(label(f)),
-                selected: f == filter,
-                excludeSemantics: true,
-                button: true,
-                onTap: () => ref.read(drawerFilterProvider.notifier).set(f),
-                child: CapsuleChoiceChip(
-                  label: label(f),
-                  selected: f == filter,
-                  onSelected: () => ref.read(drawerFilterProvider.notifier).set(f),
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    // Unified recessed segmented tab track (Raycast / Linear / iOS precision).
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: dark ? const Color(0xFF151923) : const Color(0xFFEEEFF5),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(9.5)),
+            side: BorderSide(
+              color: dark ? Colors.white.withValues(alpha: 0.06) : scheme.onSurface.withValues(alpha: 0.05),
+              width: 0.5,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(2.5),
+          child: Row(
+            children: [
+              for (final f in DrawerFilter.values)
+                Expanded(
+                  child: Semantics(
+                    label: l10n.shellFilterLabel(label(f)),
+                    selected: f == filter,
+                    excludeSemantics: true,
+                    button: true,
+                    onTap: () => ref.read(drawerFilterProvider.notifier).set(f),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(7.5)),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => ref.read(drawerFilterProvider.notifier).set(f),
+                        customBorder: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(7.5)),
+                        child: AnimatedContainer(
+                          duration: AppMotion.of(context, AppMotion.quick),
+                          curve: AppMotion.std,
+                          height: 26,
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: ShapeDecoration(
+                            color: f == filter
+                                ? (dark ? const Color(0xFF242A3A) : const Color(0xFFFFFFFF))
+                                : Colors.transparent,
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(7.5)),
+                              side: f == filter
+                                  ? BorderSide(
+                                      color: dark
+                                          ? Colors.white.withValues(alpha: 0.09)
+                                          : scheme.onSurface.withValues(alpha: 0.06),
+                                      width: 0.5,
+                                    )
+                                  : BorderSide.none,
+                            ),
+                            shadows: f == filter
+                                ? [
+                                    BoxShadow(
+                                      color: scheme.shadow.withValues(alpha: dark ? 0.22 : 0.055),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ]
+                                : const [],
+                          ),
+                          child: Text(
+                            label(f),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: f == filter ? FontWeight.w600 : FontWeight.w500,
+                              color: f == filter ? scheme.onSurface : DshColors.of(context).textTertiary,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -79,12 +137,13 @@ class DrawerViewButton extends StatelessWidget {
 
   final VoidCallback onTap;
 
-  /// Visible circle and tap target (the workspace row's height).
-  static const size = 36.0;
+  /// Visible squircle and tap target (compact, aligned with the workspace row).
+  static const size = 30.0;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    const shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(8.5)));
     return Tooltip(
       message: l10n.shellChatList,
       child: Semantics(
@@ -94,13 +153,14 @@ class DrawerViewButton extends StatelessWidget {
         excludeSemantics: true,
         child: Material(
           type: MaterialType.transparency,
-          shape: const CircleBorder(),
+          shape: shape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
+            customBorder: shape,
             child: SizedBox.square(
               dimension: size,
-              child: Icon(AppIcons.more, size: 20, color: DshColors.of(context).textTertiary),
+              child: Icon(AppIcons.more, size: 16, color: DshColors.of(context).textTertiary),
             ),
           ),
         ),

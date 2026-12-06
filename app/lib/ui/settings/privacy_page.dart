@@ -11,12 +11,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/credential_recovery.dart';
 import '../../state/engine_settings_state.dart';
+import '../common/list_page_row.dart';
 import '../engine_settings/namespace_copy.dart';
 import '../phone/phone_control_screen.dart';
 import '../engine_settings/schema_form.dart';
 import '../share_code/profile_share_sheet.dart';
 import '../share_hosted/hosted_links_tile.dart';
 import '../shell/page_frame.dart';
+import '../theme/app_icons.dart';
 import 'credential_recovery_dialog.dart';
 import 'settings_widgets.dart';
 import 'usage_stats_section.dart';
@@ -37,7 +39,12 @@ class PrivacyPage extends ConsumerWidget {
           title: l10n.hubPrivacySharing,
           children: [
             const HostedLinksSettingsTile(icon: false),
-            SettingsTile(spot: Spots.shareConfig, onTap: () => unawaited(showShareProfileSheet(context))),
+            SettingsTile(
+              icon: AppIcons.shareConfig,
+              tinted: false,
+              spot: Spots.shareConfig,
+              onTap: () => unawaited(showShareProfileSheet(context)),
+            ),
           ],
         ),
         if (ref.watch(credentialsUnreadableProvider).value ?? false)
@@ -45,6 +52,8 @@ class PrivacyPage extends ConsumerWidget {
             title: l10n.harmonyCredentialsSection,
             children: [
               SettingsTile(
+                icon: AppIcons.delete,
+                tinted: false,
                 title: l10n.harmonyCredentialsClear,
                 subtitle: l10n.harmonyCredentialsUnreadable,
                 danger: true,
@@ -57,11 +66,12 @@ class PrivacyPage extends ConsumerWidget {
           title: l10n.phoneLocalOcrTitle,
           footer: Text('${l10n.phoneLocalOcrDisclosure}\n\n${l10n.phoneLocalOcrDetails}'),
           children: [
-            ListTile(
-              title: Text(l10n.phoneLocalOcrTitle),
-              onTap: () => unawaited(Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(builder: (_) => const PhoneControlScreen()),
-              )),
+            ListPageRow(
+              icon: AppIcons.readScreen,
+              title: l10n.phoneLocalOcrTitle,
+              onTap: () => unawaited(
+                Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const PhoneControlScreen())),
+              ),
             ),
           ],
         ),

@@ -40,11 +40,15 @@ class _Link implements PhoneLinkApi {
   @override
   Future<PhoneLinkResult> importPairing() => _step('importPairing');
   @override
+  Future<PhoneLinkResult> autoImportPairing() => _step('autoImportPairing');
+  @override
   Future<PhoneLinkResult> migrateLegacyPairing() => _step('migrateLegacyPairing');
   @override
   Future<PhoneLinkResult> clearPairing() => _step('clearPairing');
   @override
   Future<PhoneLinkResult> setEnabled(bool enabled) => _step('setEnabled:$enabled');
+  @override
+  Future<PhoneLinkResult> setConfirmEachTask(bool enabled) => _step('setConfirmEachTask:$enabled');
   @override
   Future<PhoneLinkResult> setXCTestEnabled(bool enabled) => _step('setXCTestEnabled:$enabled');
   @override
@@ -58,6 +62,11 @@ class _Link implements PhoneLinkApi {
       _step('restoreClipboard:$overwriteChanged');
   @override
   Future<PhoneLinkResult> discardSavedClipboard() => _step('discardSavedClipboard');
+  @override
+  Future<PhoneLinkResult> tunnelAction(String action, {bool allowReplaceExternal = false}) =>
+      _step('tunnelAction:$action:$allowReplaceExternal');
+  @override
+  Future<PhoneLinkResult> openDeveloperModeSettings() => _step('openDeveloperModeSettings');
 }
 
 PhoneLinkStatus _status({
@@ -66,6 +75,10 @@ PhoneLinkStatus _status({
   PhoneLinkStorage storage = PhoneLinkStorage.none,
   bool enabled = false,
   bool legacy = false,
+  bool autoDetected = false,
+  PhoneTunnelState tunnelState = PhoneTunnelState.unknown,
+  bool tunnelBuiltinAvailable = false,
+  bool tunnelBuiltinActive = false,
   bool pending = false,
   int downloaded = 0,
   int total = 0,
@@ -79,6 +92,10 @@ PhoneLinkStatus _status({
   storage: storage,
   enabled: enabled,
   legacyPairing: legacy,
+  autoDetectedPairing: autoDetected,
+  tunnelState: tunnelState,
+  tunnelBuiltinAvailable: tunnelBuiltinAvailable,
+  tunnelBuiltinActive: tunnelBuiltinActive,
   operationPending: pending,
   downloaded: downloaded,
   downloadTotal: total,
@@ -182,6 +199,27 @@ void main() {
 
     await tapAndSettle(tester, find.text('准备'));
     expect(link.calls.last, 'mountDDI');
+  }, variant: ios);
+
+  testWidgets('already-mounted DDI reports mounted and mount failures appear on the DDI row', (tester) async {
+    link = _Link(
+      _status(
+        paired: true,
+        enabled: true,
+        lastCheckCode: 'OK',
+        capabilities: {'screenshot': true, 'apps': true},
+      ),
+    );
+    await show(tester);
+    expect(find.text('已挂载'), findsOneWidget);
+    expect(find.text('准备'), findsNothing);
+
+    link = _Link(_status(paired: true, enabled: true));
+    await show(tester);
+    link.nextCode = 'ERR_PHONE_DDI_ALREADY_PRESENT';
+    await tapAndSettle(tester, find.text('准备'));
+    expect(find.textContaining('开发者镜像已挂载'), findsOneWidget);
+    expect(find.text('确认 VPN、配对和开发者服务都通'), findsOneWidget, reason: 'mount errors stay on the DDI row');
   }, variant: ios);
 
   testWidgets('a connection that never confirmed it closed: check waits, and restarting is the way back', (
@@ -294,8 +332,10 @@ void main() {
       'operationPending': false,
       'progress': {'stage': 'downloading', 'completedBytes': 10, 'totalBytes': 20},
       'clipboard': {'pendingRestore': true, 'pasteMayHaveBeenDispatched': true},
+      'consent': {'foregroundGrantMinutes': 0, 'unlimited': true, 'confirmEachTask': true},
     });
     expect(status.storage, PhoneLinkStorage.session);
+    expect(status.confirmEachTask, isTrue);
     expect(status.phase, PhoneLinkPhase.ready);
     expect(status.checks, {'vpnReachable': true, 'pairingVerified': true});
     expect(status.lastCheckPhase, PhoneLinkPhase.failed);
@@ -309,4 +349,35 @@ void main() {
     expect(status.pasteMayHaveHappened, isTrue);
     expect(PhoneLinkStatus.fromMap(const {}).storage, PhoneLinkStorage.unknown);
   });
+
+  testWidgets('auto-detected pairing, VPN conflict coexistence, and developer mode helper', (tester) async {
+    link = _Link(
+      _status(
+        autoDetected: true,
+        tunnelState: PhoneTunnelState.conflict,
+        tunnelBuiltinAvailable: true,
+      ),
+    );
+    await show(tester);
+    expect(find.text('已自动发现配对凭据'), findsOneWidget);
+    await tapAndSettle(tester, find.text('一键导入'));
+    expect(link.calls, ['autoImportPairing']);
+
+    expect(find.text('检测到其他 VPN 正在运行'), findsOneWidget);
+    await tapAndSettle(tester, find.text('临时切换'));
+    expect(link.calls.last, 'tunnelAction:start:true');
+
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.text('开发者模式与 VPN 兼容'), findsOneWidget);
+    await tapAndSettle(tester, find.text('找不到「开发者模式」选项？'));
+    expect(find.textContaining('隐私与安全性'), findsWidgets);
+    await tapAndSettle(tester, find.text('去系统设置'));
+    expect(link.calls.last, 'openDeveloperModeSettings');
+
+    expect(find.text('每次任务前确认'), findsOneWidget);
+    final confirmRow = find.ancestor(of: find.text('每次任务前确认'), matching: find.byType(Row));
+    await tapAndSettle(tester, find.descendant(of: confirmRow, matching: find.byType(Switch)));
+    expect(link.calls.last, 'setConfirmEachTask:true');
+  }, variant: ios);
 }

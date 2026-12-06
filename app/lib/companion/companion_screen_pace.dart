@@ -1,5 +1,7 @@
 import 'package:dsh_client/companion.dart' show companionScalarText;
+import 'package:flutter/widgets.dart' show StringCharacters;
 
+import '../pets/pet_name_alias.dart' show unicodeNfc;
 import 'companion_reply.dart' show companionEmotionName, companionWithoutMarks;
 
 /// What each frequency the person picks means, in one place. [glance]: how
@@ -50,8 +52,9 @@ class CompanionScreenPace {
     return backoff * replied;
   }
 
-  bool cheapDue(int now) =>
-      _cheapAt == null || now >= _cheapAt! && now - _cheapAt! >= (_tempo.glance * _factor(now)).ceil();
+  bool cheapDue(int now) => _cheapAt == null || glanceDueSince(now, _cheapAt!);
+
+  bool glanceDueSince(int now, int since) => now >= since && now - since >= (_tempo.glance * _factor(now)).ceil();
 
   /// A displayed or deliberately skipped reading starts the next glance wait.
   void cheapStarted(int now) {
@@ -114,22 +117,67 @@ class CompanionScreenPace {
     r'(?=\s*(?:$|[，。！？；!?;”」』）)\]]|[.,](?![0-9])|了|还|该|就|才|也|呢))',
   );
 
-  // Fold fullwidth digits and their numeric separators only for comparison.
+  // A bare 时间是 after a lap, result or running countdown can introduce its
+  // duration. A timer counts only when it ends the clause (右上角的计时器，
+  // 倒计时还在走，) and nothing earlier in it says there is none (没有一个计时器):
+  // 没结束的 negates the end of the timer. An absent timer or a nearby clock still leaves the time a clock.
+  static final _durationContext = RegExp(
+    r'(?:(?:(?:^|[，。！？；,.!?;\n])\s*用时|(?:的|总|净|实际|累计|预计|本次|这次)用时|耗时|成绩(?!单)|'
+    r'圈速|单圈|本圈|[这那上下]一?圈|一圈)(?:[^，。！？；,.!?;\n]|(?<=[0-9])[.,](?=[0-9]))*'
+    r'|(?:(?<![没无][^，。！？；,.!?;\n]*)|(?:^|[，。！？；,.!?;\n])\s*(?:还|尚)?没(?:有)?(?:结束|停止)的)'
+    r'(?:倒计时|计时器)(?:还在走|在走|还在跑|在跑)?)[，,]$',
+  );
+
+  // A standalone label can also identify the immediately preceding time.
+  static final _lapResultLabel = RegExp(
+    r'[\p{Zs}\t]*[，,][\p{Zs}\t]*(?:这是)?本圈的?成绩[\p{Zs}\t]*(?:$|[。.!！])',
+    unicode: true,
+  );
+
+  // Normalize the digits before checking adjacent signs and separators.
   // A Chinese comma still separates observations, including adjacent counts.
-  static final _fullwidthNumberChar = RegExp(r'[０-９]|[＋－](?=[.．]?[0-9０-９])|[．：](?=[0-9０-９])');
+  static final _nonAsciiDigit = RegExp(r'\p{Nd}(?<![0-9])', unicode: true);
+  static final _numberChar = RegExp(r'[＋－](?=[.．٫]?[0-9])|[．：٫](?=[0-9])|(?<=[0-9])٬(?=[0-9])');
+
+  // Punctuation after a time label leaves the existing clock and lap cues intact.
+  static final _clockLabelSeparator = RegExp(
+    r'(?<=时间是|时间已经)[\p{Zs}\t]*[:：][\p{Zs}\t]*(?=[0-9])', unicode: true,
+  );
 
   static String _withoutClockTimes(String text) {
-    final narrow = text.replaceAllMapped(
-      _fullwidthNumberChar,
-      (match) => String.fromCharCode(match[0]!.codeUnitAt(0) - 0xfee0),
-    );
-    return narrow.replaceAllMapped(_clockTime, (match) => '${match[1]}${match[2] ?? match[3]}时刻');
+    final digits = text.replaceAllMapped(_nonAsciiDigit, (match) {
+      final code = match[0]!.runes.single;
+      var first = code;
+      // Unicode decimal digits run from zero to nine. Adjacent sets can share a range.
+      while (_nonAsciiDigit.hasMatch(String.fromCharCode(first - 1))) {
+        first--;
+      }
+      return ((code - first) % 10).toString();
+    });
+    final narrow = digits.replaceAllMapped(
+      _numberChar,
+      (match) => switch (match[0]!) {
+        '٫' => '.',
+        '٬' => ',',
+        final fullwidth => String.fromCharCode(fullwidth.codeUnitAt(0) - 0xfee0),
+      },
+    ).replaceAll(_clockLabelSeparator, '');
+    return narrow.replaceAllMapped(_clockTime, (match) {
+      if (match[3]?.trim() == '时间是') {
+        final before = narrow.substring(0, match.start + match[1]!.length);
+        if (_durationContext.hasMatch(before) || _lapResultLabel.matchAsPrefix(narrow, match.end) != null) {
+          return match[0]!;
+        }
+      }
+      return '${match[1]}${match[2] ?? match[3]}时刻';
+    });
   }
 
   /// The words of [text] with every number as one mark, so 18 and 1.8 read alike here.
-  static String _words(String text) => _normalize(_withoutClockTimes(text).replaceAll(_number, '#'));
+  static String _words(String text) => _normalize(unicodeNfc(text.replaceAll(_number, '#')));
 
-  static String _numbers(String text) => _number.allMatches(_withoutClockTimes(text)).map((match) => match[0]).join(' ');
+  static String _numbers(String text) =>
+      _number.allMatches(text).map((match) => match[0]).join(' ').replaceAll('−', '-');
 
   static bool _alike(String left, String right) {
     if (left == right) return true;
@@ -151,9 +199,11 @@ class CompanionScreenPace {
   /// means no related line here, so the caller may consult earlier history.
   static bool? _repeats(String line, Iterable<String> earlier) {
     if (_normalize(line).isEmpty) return null;
-    final words = _words(line);
+    final current = _withoutClockTimes(line);
+    final words = _words(current);
     for (final old in earlier.toList().reversed) {
-      if (_alike(_words(old), words)) return _numbers(old) == _numbers(line);
+      final previous = _withoutClockTimes(old);
+      if (_alike(_words(previous), words)) return _numbers(previous) == _numbers(current);
     }
     return null;
   }
@@ -202,19 +252,38 @@ String companionScreenSaw(Object? value) {
     if (clean == words) break;
     words = clean;
   }
-  return String.fromCharCodes(words.runes.take(20)).trim();
+  // The storage budget counts Unicode scalars. Keep each visible character whole.
+  var remaining = 20;
+  var end = 0;
+  for (final grapheme in words.characters) {
+    final size = grapheme.runes.length;
+    if (size > remaining) break;
+    end += grapheme.length;
+    remaining -= size;
+    if (remaining == 0) break;
+  }
+  return words.substring(0, end).trim();
 }
 
+final _quipSentenceEnd = RegExp(r'[。！？!?]|\.(?=\s|$)');
+
 String _screenQuip(String raw) {
-  // Lone surrogates are repaired before NULs go, so removal cannot join two into one emoji.
   final words = companionScreenLineWords(raw);
-  final runes = words.runes.toList();
-  if (runes.length <= 45) return words;
-  final prefix = String.fromCharCodes(runes.take(45));
-  final endings = RegExp(r'[。！？!?]|\.(?=\s|$)').allMatches(words).where((match) => match.end <= prefix.length);
-  return endings.isNotEmpty
-      ? prefix.substring(0, endings.last.end).trimRight()
-      : '${String.fromCharCodes(runes.take(44))}…';
+  var used = 0;
+  var end = 0;
+  var beforeEllipsis = 0;
+  var sentenceEnd = 0;
+  for (final glyph in words.characters) {
+    used += glyph.runes.length;
+    if (used > 45) break;
+    final start = end;
+    end += glyph.length;
+    if (used < 45) beforeEllipsis = end;
+    if (_quipSentenceEnd.matchAsPrefix(words, start) != null) sentenceEnd = end;
+  }
+  if (end == words.length) return words;
+  if (sentenceEnd > 0) return words.substring(0, sentenceEnd).trimRight();
+  return '${words.substring(0, beforeEllipsis)}…';
 }
 
 class CompanionScreenReading {

@@ -142,16 +142,20 @@ class _QuestionCardState extends State<QuestionCard> {
     final theme = Theme.of(context);
     final questions = widget.request.questions;
 
-    const button = Size(0, 44);
+    const button = Size(0, 40);
     Widget spinner(Color color) => SizedBox.square(
       key: const ValueKey('sending'),
-      dimension: 16,
-      child: CircularProgressIndicator(strokeWidth: 2, color: color),
+      dimension: 15,
+      child: CircularProgressIndicator(strokeWidth: 1.8, color: color),
     );
     final complete = _complete;
     final submit = FilledButton(
       onPressed: complete && !_sending ? _submit : null,
-      style: FilledButton.styleFrom(minimumSize: button, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+      style: FilledButton.styleFrom(
+        minimumSize: button,
+        shape: Squircle.border(11),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       child: AnimatedSwitcher(
         duration: AppMotion.of(context, AppMotion.quick),
         child: _sending && !_declining
@@ -192,7 +196,7 @@ class _QuestionCardState extends State<QuestionCard> {
                   },
                 ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               // With a decline: the approval card's pair, mirrored halves.
               if (widget.onReject == null)
                 submit
@@ -204,8 +208,9 @@ class _QuestionCardState extends State<QuestionCard> {
                         onPressed: _sending ? null : _reject,
                         style: OutlinedButton.styleFrom(
                           minimumSize: button,
+                          shape: Squircle.border(11),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          side: BorderSide(color: theme.colorScheme.outline.withValues(alpha: 0.5)),
+                          side: BorderSide(color: theme.colorScheme.outline.withValues(alpha: 0.45)),
                         ),
                         child: AnimatedSwitcher(
                           duration: AppMotion.of(context, AppMotion.quick),
@@ -215,7 +220,7 @@ class _QuestionCardState extends State<QuestionCard> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(child: submit),
                   ],
                 ),

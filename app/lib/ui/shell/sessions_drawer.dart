@@ -27,8 +27,6 @@ import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
 import '../bots/bots_page.dart' show BotsPage, UnreadBadge;
 import '../chat/media/media_format.dart' show chatTitleShown;
-import '../companion/companion_drawer_row.dart';
-import '../companion/companion_page.dart';
 import '../common/app_sheet.dart';
 import '../common/empty_view.dart';
 import '../common/pressable.dart';
@@ -37,7 +35,6 @@ import '../common/smooth_size.dart';
 import '../common/read_list_status.dart';
 import '../common/status_dot.dart';
 import '../onboarding/local_install.dart';
-import '../modes/mode_switch.dart';
 import '../remote/host_status.dart';
 import '../remote/host_switcher.dart' show showHostSheet;
 import '../remote/network_details_sheet.dart' show showRemoteNetworkDetails;
@@ -46,7 +43,6 @@ import '../safe_mode/safe_mode_banner.dart';
 import '../share/share_entry.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
-import '../web/mode_home.dart';
 import '../workspace/text_prompt.dart';
 import '../workspace/workspace_switcher.dart';
 import '../workspace/workspaces_page.dart';
@@ -159,31 +155,20 @@ class SessionsDrawer extends ConsumerWidget {
             ? DrawerSelectionHeader(key: const ValueKey('selecting'), now: now)
             : Padding(
                 key: const ValueKey('brand'),
-                // The lockup lines up with the rows' text (20); the
-                // button's edge with the search bar's and the rows'
-                // edges (10).
-                padding: const EdgeInsets.fromLTRB(20, 14, 10, 10),
+                padding: const EdgeInsets.fromLTRB(16, 10, 10, 8),
                 child: LayoutBuilder(
                   builder: (context, box) => Row(
                     children: [
-                      // On a narrow drawer with large text the lockup gives
-                      // way a little rather than the keys.
                       const Expanded(
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: FittedBox(fit: BoxFit.scaleDown, child: BrandLockup(height: 19)),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: BrandLockup(height: 17)),
                         ),
                       ),
-                      // 模式 and 网页模式, quietly: the one solid element stays 新对话.
-                      const ModeKey(),
                       const SizedBox(width: 8),
-                      const WebModeKey(tier: GlassTier.pill),
-                      const SizedBox(width: 8),
-                      // When even the lockup's room is not enough, 新对话
-                      // keeps its glyph and lets its words go.
                       NewChatButton(
                         onTap: newChat,
-                        compact: NewChatButton.widthOf(context) > box.maxWidth - (36 + 8 + 36 + 8),
+                        compact: NewChatButton.widthOf(context) > box.maxWidth - 76,
                       ),
                     ],
                   ),
@@ -197,14 +182,6 @@ class SessionsDrawer extends ConsumerWidget {
       SessionSearchBar(
         onClose: onClose,
         trailing: switcher ? null : _ViewOptionsKey(onClose: onClose, besideSearch: true),
-      ),
-      // 伙伴小屋 has a fixed place here, whatever list or host is showing.
-      CompanionDrawerRow(
-        onTap: () {
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CompanionPage(sections: true)));
-          // Close once the page covers us, so "back" lands on the chat.
-          Future<void>.delayed(AppMotion.slow, onClose);
-        },
       ),
       // The workspace switcher (once the host's workspace list has
       // arrived) and the list's options, then the status filters. With no
@@ -358,24 +335,27 @@ class _RenderReportHeight extends RenderProxyBox {
   }
 }
 
-/// "新对话": the drawer's one solid primary element, a 36dp pill.
+/// "新对话": understated obsidian/porcelain compact tactile button (30dp).
 class NewChatButton extends StatelessWidget {
   const NewChatButton({super.key, required this.onTap, this.compact = false});
 
   final VoidCallback onTap;
 
-  /// Only the glyph, in a 36dp circle: for a row too narrow for the words.
+  /// Only the glyph, in a 30dp squircle: for a row too narrow for the words.
   final bool compact;
 
-  /// How wide the pill with its words is, in [context]'s text size.
+  /// How wide the button with its words is, in [context]'s text size.
   static double widthOf(BuildContext context) {
     final label = TextPainter(
-      text: TextSpan(text: context.l10n.commonNewChat, style: Theme.of(context).textTheme.labelLarge),
+      text: TextSpan(
+        text: context.l10n.commonNewChat,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
       textScaler: MediaQuery.textScalerOf(context),
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
-    final width = 12 + 20 + 4 + label.width + 15;
+    final width = 9 + 14 + 4 + label.width + 10;
     label.dispose();
     return width;
   }
@@ -384,43 +364,61 @@ class NewChatButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final bg = dark ? const Color(0xFFF4F6FA) : const Color(0xFF111318);
+    final fg = dark ? const Color(0xFF111318) : const Color(0xFFFFFFFF);
+    const shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(9.5)));
     return Semantics(
       button: true,
       label: l10n.commonNewChat,
       onTap: onTap,
       excludeSemantics: true,
       child: Pressable(
-        child: Material(
-          color: scheme.primary,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36, minWidth: 36),
-              child: compact
-                  ? Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: Icon(AppIcons.newChat, size: 20, color: scheme.onPrimary),
-                    )
-                  : Padding(
-                      // The glyph carries ~3dp of its own air on the left: 12 + 3
-                      // reads as the 15 on the right.
-                      padding: const EdgeInsets.fromLTRB(12, 0, 15, 0),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(AppIcons.newChat, size: 20, color: scheme.onPrimary),
-                          const SizedBox(width: 4),
-                          Text(
-                            l10n.commonNewChat,
-                            style: theme.textTheme.labelLarge?.copyWith(color: scheme.onPrimary),
-                          ),
-                        ],
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: bg,
+            shape: shape,
+            shadows: [
+              BoxShadow(
+                color: theme.colorScheme.shadow.withValues(alpha: dark ? 0.24 : 0.14),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 30, minWidth: 30),
+                child: compact
+                    ? Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Icon(AppIcons.newChat, size: 15, color: fg),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(9, 0, 10, 0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(AppIcons.newChat, size: 14, color: fg),
+                            const SizedBox(width: 4),
+                            Text(
+                              l10n.commonNewChat,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: fg,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),
@@ -542,8 +540,9 @@ class _SessionList extends ConsumerWidget {
   ) async {
     final title = sessionTitle(s);
     final workspaces = ref.read(workspacesProvider);
-    final pinned = workspaces.pinnedSessionIds.contains(s.sessionId);
-    final inFolder = ref.read(drawerViewProvider).folderOf.containsKey(s.sessionId);
+    final organization = ref.read(drawerOrganizationProvider);
+    final pinned = organization.isPinned(s.sessionId);
+    final inFolder = organization.folderIdFor(s.sessionId) != null;
     final action = await showAppSheet<String>(
       context,
       isScrollControlled: true,
@@ -613,7 +612,10 @@ class _SessionList extends ConsumerWidget {
       case 'pin' || 'unpin':
         try {
           final notifier = ref.read(workspacesProvider.notifier);
-          await (action == 'pin' ? notifier.pinSession(s.sessionId) : notifier.unpinSession(s.sessionId));
+          for (final id in organization.pinTargets(s.sessionId)) {
+            if (!context.mounted || deletionOwner?.isCurrent(ref) != true) return;
+            await (action == 'pin' ? notifier.pinSession(id) : notifier.unpinSession(id));
+          }
         } catch (_) {
           messenger?.showSnackBar(
             SnackBar(content: Text(action == 'pin' ? appL10n.shellPinFailed : appL10n.shellUnpinFailed)),
@@ -692,28 +694,42 @@ class DsBotDrawerRow extends ConsumerWidget {
             splashFactory: rowSplash(context),
             customBorder: shape,
             child: SizedBox(
-              height: 44,
+              height: 38,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
                   children: [
-                    Icon(AppIcons.bot, size: 20, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: 10),
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: scheme.primary.withValues(
+                          alpha: theme.brightness == Brightness.dark ? 0.16 : 0.09,
+                        ),
+                        shape: RoundedSuperellipseBorder(
+                          borderRadius: const BorderRadius.all(Radius.circular(7)),
+                          side: BorderSide(color: scheme.primary.withValues(alpha: 0.16), width: 0.5),
+                        ),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: Icon(AppIcons.bot, size: 13, color: scheme.primary),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Text(
                         'DS Bot',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyLarge?.copyWith(
-                          fontSize: 15,
-                          height: 1.4,
+                          fontSize: 13.5,
+                          height: 1.32,
                           color: scheme.onSurface,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
-                    if (running) ...[const SizedBox(width: 10), const StatusDot(tone: StatusTone.busy, size: 7)],
-                    if (unread > 0) ...[const SizedBox(width: 10), UnreadBadge(unread)],
+                    if (running) ...[const SizedBox(width: 8), const StatusDot(tone: StatusTone.busy, size: 6.5)],
+                    if (unread > 0) ...[const SizedBox(width: 8), UnreadBadge(unread)],
                   ],
                 ),
               ),
@@ -980,31 +996,42 @@ class IdentityBar extends ConsumerWidget {
     final view = watchHostStatus(ref, host, showRelayPath: true);
     final statusLabel = view.label;
     final tint = hostKindTint(host.kind);
-    return Padding(
-      // Same 10 / 20 grid as the rows above: the highlight's edge at 10, the
-      // avatar on the 20 text line, the last button's edge at 10. The host
-      // pill is as tall as the round keys beside it (44; taller only for
-      // large text).
-      padding: const EdgeInsets.fromLTRB(10, 9, 10, 13),
-      child: Row(
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: dark ? Colors.white.withValues(alpha: 0.08) : theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
+            width: 0.5,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+        child: Row(
         children: [
           Expanded(
             child: Row(
               key: const ValueKey('identity-host-controls'),
               children: [
-                const SizedBox(width: 6),
                 IconButton(
                   key: const ValueKey('identity-host-details'),
                   tooltip: host.isLocal ? l10n.phoneEngineTitle : l10n.remoteNetworkDetails,
                   onPressed: host.isLocal ? onLocalDetails : () => showRemoteNetworkDetails(context, host),
                   padding: const EdgeInsets.all(4),
-                  constraints: const BoxConstraints.tightFor(width: keySize, height: keySize),
+                  constraints: const BoxConstraints.tightFor(width: 38, height: 38),
                   style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: DecoratedBox(
-                    decoration: ShapeDecoration(color: colors.identity[tint], shape: const CircleBorder()),
+                    decoration: ShapeDecoration(
+                      color: colors.identity[tint],
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: const BorderRadius.all(Radius.circular(9)),
+                        side: BorderSide(color: colors.onIdentity[tint].withValues(alpha: 0.14), width: 0.5),
+                      ),
+                    ),
                     child: SizedBox.square(
-                      dimension: 36,
-                      child: Icon(hostKindIcon(host.kind), size: 19, color: colors.onIdentity[tint]),
+                      dimension: 30,
+                      child: Icon(hostKindIcon(host.kind), size: 15, color: colors.onIdentity[tint]),
                     ),
                   ),
                 ),
@@ -1017,11 +1044,11 @@ class IdentityBar extends ConsumerWidget {
                     child: InkWell(
                       key: const ValueKey('identity-host-switcher'),
                       onTap: onHost,
-                      customBorder: Squircle.border(AppShape.md),
+                      customBorder: Squircle.border(9),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: IdentityBar.keySize),
+                        constraints: const BoxConstraints(minHeight: 38),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
                           child: Row(
                             children: [
                               Flexible(
@@ -1033,13 +1060,13 @@ class IdentityBar extends ConsumerWidget {
                                       name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleSmall,
+                                      style: theme.textTheme.titleSmall?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
                                     ),
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        StatusDot(tone: view.tone, size: 6),
-                                        const SizedBox(width: 6),
+                                        StatusDot(tone: view.tone, size: 5.5),
+                                        const SizedBox(width: 5),
                                         Flexible(
                                           child: AnimatedSwitcher(
                                             duration: AppMotion.of(context, AppMotion.quick),
@@ -1053,7 +1080,10 @@ class IdentityBar extends ConsumerWidget {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: AppType.tabular(
-                                                theme.textTheme.bodySmall!.copyWith(color: colors.textTertiary),
+                                                theme.textTheme.bodySmall!.copyWith(
+                                                  fontSize: 11,
+                                                  color: colors.textTertiary,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -1063,8 +1093,8 @@ class IdentityBar extends ConsumerWidget {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              Icon(AppIcons.dropdown, size: 18, color: colors.textTertiary),
+                              const SizedBox(width: 3),
+                              Icon(AppIcons.dropdown, size: 13.5, color: colors.textTertiary),
                             ],
                           ),
                         ),
@@ -1075,9 +1105,9 @@ class IdentityBar extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           _RoundButton(icon: AppIcons.allFeatures, tooltip: l10n.hubSettingsAllFeatures, onTap: onFeatures),
-          const SizedBox(width: 8),
+          const SizedBox(width: 2),
           _RoundButton(
             icon: AppIcons.settings,
             tooltip: l10n.commonSettings,
@@ -1086,11 +1116,12 @@ class IdentityBar extends ConsumerWidget {
           ),
         ],
       ),
+      ),
     );
   }
 }
 
-/// 44dp pill-glass circle (no blur: the drawer is already glass).
+/// Feather-light borderless ghost icon button inside the drawer's bottom bar.
 class _RoundButton extends StatelessWidget {
   const _RoundButton({required this.icon, required this.tooltip, required this.onTap, this.onLongPress});
 
@@ -1102,13 +1133,20 @@ class _RoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hold = onLongPress;
+    const shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(9.5)));
     Widget button = SizedBox.square(
-      dimension: IdentityBar.keySize,
-      child: GlassSurface(
-        tier: GlassTier.pill,
-        circle: true,
-        onTap: onTap,
-        child: Center(child: Icon(icon, size: 22, color: Theme.of(context).colorScheme.onSurface)),
+      dimension: 34,
+      child: Material(
+        type: MaterialType.transparency,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: Center(
+            child: Icon(icon, size: 16.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ),
       ),
     );
     if (hold != null) {

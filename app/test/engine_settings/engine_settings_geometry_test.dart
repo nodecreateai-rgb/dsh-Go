@@ -6,6 +6,7 @@ import 'package:dsh_app/ui/engine_settings/field_row.dart';
 import 'package:dsh_app/ui/engine_settings/field_sheets.dart';
 import 'package:dsh_app/ui/engine_settings/general_settings_page.dart';
 import 'package:dsh_app/ui/engine_settings/runtime_settings_pages.dart';
+import 'package:dsh_app/ui/settings/settings_widgets.dart' show SettingsMetrics;
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -41,7 +42,7 @@ void main() {
     final restore = tester.getRect(find.widgetWithText(OutlinedButton, '恢复默认'));
     final done = tester.getRect(find.widgetWithText(FilledButton, '完成'));
     expect(restore.size, done.size);
-    expect(done.height, 48);
+    expect(done.height, SheetActions.height);
     expect(done.left - restore.right, closeTo(12, 0.01));
     final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '完成'));
     expect(button.style?.shape?.resolve({}), isNot(isA<StadiumBorder>()));
@@ -51,20 +52,20 @@ void main() {
     expect(restore.left - screen.left, card.left - screen.left, reason: 'buttons share the card\'s gutter');
   });
 
-  testWidgets('rows: 52 with one line, 64 with two', (tester) async {
+  testWidgets('rows: single-line and two-line heights match SettingsMetrics', (tester) async {
     await pumpPage(
       tester,
       const GeneralSettingsPage(),
       overrides: engineOverrides(DshClient.withCarrier(FakeSettingsHost())),
     );
     final oneLine = tester.getRect(find.ancestor(of: find.text('工作步骤展示'), matching: find.byType(EngineFieldRow)).first);
-    expect(oneLine.height, 52);
+    expect(oneLine.height, SettingsMetrics.rowHeight);
     final locked = FakeSettingsHost()..namespaces['agent-loop']!.overlay = {'maxParallelToolCalls': 3};
     await pumpPage(tester, const AgentLoopSettingsPage(), overrides: engineOverrides(DshClient.withCarrier(locked)));
     final twoLine = tester.getRect(
       find.ancestor(of: find.text('每步并行工具调用上限'), matching: find.byType(EngineFieldRow)).first,
     );
-    expect(twoLine.height, 64, reason: 'title over 「由配置文件固定」');
+    expect(twoLine.height, SettingsMetrics.rowHeightTwoLine, reason: 'title over 「由配置文件固定」');
   });
 
   for (final (name, page) in [

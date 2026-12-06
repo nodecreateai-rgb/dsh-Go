@@ -8,6 +8,7 @@ import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/engine_settings_state.dart';
 import '../theme/app_icons.dart';
+import '../theme/theme.dart';
 import '../web/dsh_web_launcher.dart';
 import '../web/web_target.dart';
 import 'field_sheets.dart';
@@ -136,13 +137,27 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
     final enabled = !_busy && !source.meta.disabled && !node.meta.disabled;
     final title = labelFor('${index + 1}', source, const FieldCopy());
     final value = _draft[index];
+    final theme = Theme.of(context);
     final kind = kindOf(source);
     if (kind == FieldKind.toggle) {
-      return SwitchListTile.adaptive(
-        title: Text(title),
-        value: value == true,
-        contentPadding: EdgeInsets.zero,
-        onChanged: feelToggle(enabled ? (next) => setState(() => _draft[index] = next) : null),
+      return SheetCard(
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SwitchTheme(
+            data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            child: SwitchListTile.adaptive(
+              dense: true,
+              title: Text(
+                title,
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w500),
+              ),
+              value: value == true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              onChanged: feelToggle(enabled ? (next) => setState(() => _draft[index] = next) : null),
+            ),
+          ),
+        ),
       );
     }
     if (kind == FieldKind.choice) {
@@ -151,7 +166,8 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
       return DropdownButtonFormField<Object?>(
         initialValue: selected?.$1,
         isExpanded: true,
-        decoration: InputDecoration(labelText: title),
+        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, color: theme.colorScheme.onSurface),
+        decoration: sheetInputDecoration(context, labelText: title),
         items: [for (final entry in options) DropdownMenuItem(value: entry.$1, child: Text(entry.$2))],
         onChanged: enabled ? (next) => setState(() => _draft[index] = next) : null,
         validator: (_) => node.meta.required && _draft[index] == null ? context.l10n.engineFieldRequired : null,
@@ -162,6 +178,7 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
         key: ValueKey('sequence-$index'),
         initialValue: value == null ? '' : '$value',
         enabled: enabled,
+        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5),
         minLines: node.meta.role == 'textarea' ? 3 : 1,
         maxLines: node.meta.role == 'textarea' ? 6 : 1,
         keyboardType: kind == FieldKind.number
@@ -169,7 +186,7 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
             : node.meta.role == 'textarea'
             ? TextInputType.multiline
             : TextInputType.text,
-        decoration: InputDecoration(labelText: title),
+        decoration: sheetInputDecoration(context, labelText: title),
         validator: (text) {
           if (!enabled) return null;
           final input = text ?? '';
@@ -186,12 +203,28 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
             : null,
       );
     }
-    if (node.type == 'const') return ListTile(title: Text(title), subtitle: Text('${node.value}'));
+    if (node.type == 'const') {
+      return SheetCard(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          dense: true,
+          title: Text(title, style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w500)),
+          subtitle: Text('${node.value}', style: theme.textTheme.bodySmall?.copyWith(fontSize: 12)),
+        ),
+      );
+    }
     // Preserve unknown, nested and secret values. Never stringify a secret.
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(context.l10n.engineFieldEditOnWeb),
-      onTap: () => openDshWeb(context, ref, target: DshWebTarget(pluginItem: [widget.namespace])),
+    return SheetCard(
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          dense: true,
+          title: Text(title, style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w500)),
+          subtitle: Text(context.l10n.engineFieldEditOnWeb, style: theme.textTheme.bodySmall?.copyWith(fontSize: 12)),
+          onTap: () => openDshWeb(context, ref, target: DshWebTarget(pluginItem: [widget.namespace])),
+        ),
+      ),
     );
   }
 
@@ -216,6 +249,8 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
                 enabled: !_busy,
                 minLines: 4,
                 maxLines: 10,
+                style: AppType.monoSmall(color: Theme.of(context).colorScheme.onSurface),
+                decoration: sheetInputDecoration(context),
                 keyboardType: TextInputType.multiline,
                 autocorrect: false,
                 validator: (text) {
@@ -230,7 +265,7 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
             else ...[
               for (var index = 0; index < (_node.type == 'tuple' ? _node.list.length : _draft.length); index++)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: _node.type == 'array'
                       ? Row(
                           children: [
@@ -245,6 +280,11 @@ class _SequenceFieldSheetState extends ConsumerState<SequenceFieldSheet> {
                 ),
               if (_node.type == 'array')
                 OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(38),
+                    shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
                   onPressed: !_canChangeLength ? null : () => setState(() => _draft.add(false)),
                   child: Text(context.l10n.commonAdd),
                 ),

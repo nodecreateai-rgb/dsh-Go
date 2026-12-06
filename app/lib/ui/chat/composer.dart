@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -43,6 +44,7 @@ const _lineHeight = 1.45;
 class Composer extends StatefulWidget {
   const Composer({
     super.key,
+    this.contextBar,
     this.footer,
     this.keyboardInset = 0,
     required this.controller,
@@ -154,6 +156,10 @@ class Composer extends StatefulWidget {
   /// once something really goes (the work chat: not for a slash command or an @ pick).
   final bool sendSound;
 
+  /// Integrated context strip docked in the outer shell tray above the inner
+  /// input card (host, workspace, agent preset, permission mode).
+  final Widget? contextBar;
+
   /// Shown beside the keys while the field is being typed in: the capsule opens into a
   /// rounded rectangle, the text on a line of its own and the keys and this in a row
   /// below. It closes again when the keyboard goes, unless the draft takes more than
@@ -187,11 +193,11 @@ class Composer extends StatefulWidget {
   State<Composer> createState() => _ComposerState();
 }
 
-const double _keySize = 36;
+const double _keySize = 33;
 const double _keyGap = 6;
 
-/// The composer's own text, a step under body text.
-const double _fontSize = 15.0;
+/// The composer's own text, refined studio scale.
+const double _fontSize = 14.2;
 
 class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin {
   Duration? _lastEscape;
@@ -204,9 +210,13 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     if (widget.footer != null && !_typing) _syncOpen(fromDraft: true);
   }
 
-  // One value for everything that moves when the composer opens: the corners, the text's
-  // width, the height, the keys and the footer's fade. One motion, not several in step.
-  late final AnimationController _openController = AnimationController(vsync: this, duration: AppMotion.collapse);
+  // Flagship two-tier AI dock: open immediately whenever a footer toolbar exists
+  // so model selection, attachments, voice, and send are always one tap away.
+  late final AnimationController _openController = AnimationController(
+    vsync: this,
+    value: widget.footer != null ? 1.0 : 0.0,
+    duration: AppMotion.collapse,
+  );
   late final CurvedAnimation _open = CurvedAnimation(parent: _openController, curve: AppMotion.collapseCurve);
   late final CurvedAnimation _footerFade = CurvedAnimation(
     parent: _open,
@@ -247,20 +257,6 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     }
   }
 
-  /// Whether the draft wraps past one line if laid out at the collapsed single-row width.
-  /// Must run post-frame so `RenderEditable` already holds the latest text and inline chips.
-  bool _draftWrapsOnOneRow() {
-    final rest = _restWidth;
-    if (rest == null || rest <= 0 || widget.maxLines <= 1) return false;
-    final box = _fieldKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached) return false;
-    final line = MediaQuery.textScalerOf(context).scale(_fontSize) * _lineHeight;
-    final textPad = math.max(4.0, (_keySize - line) / 2);
-    final singleLine = line + 2 * textPad;
-    final height = box.getDryLayout(BoxConstraints.tightFor(width: rest)).height;
-    return height > singleLine + line * 0.5;
-  }
-
   void _scheduleMeasure({bool fromDraft = false}) {
     if (_measureScheduled) {
       final phase = WidgetsBinding.instance.schedulerPhase;
@@ -292,27 +288,9 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
 
   void _syncOpen({bool canMeasure = false, bool fromDraft = false}) {
     if (!mounted || widget.footer == null) return;
-    // A page or sheet over it (the model sheet) takes the focus and the keyboard for a
-    // moment: they come back with it, and the composer waits as it is.
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
-    if (_typing) {
-      _applyOpen(true);
-      return;
-    }
-    final text = widget.controller.text;
-    if (text.isEmpty) {
-      _applyOpen(false);
-      return;
-    }
-    if (widget.maxLines > 1 && text.contains('\n')) {
-      _applyOpen(true);
-      return;
-    }
-    if (!canMeasure) {
-      _scheduleMeasure(fromDraft: fromDraft);
-      return;
-    }
-    _applyOpen(_draftWrapsOnOneRow());
+    // Keep the modern two-tier dock always expanded when a footer toolbar is present.
+    _applyOpen(true);
   }
 
   void _focusChanged() {
@@ -475,6 +453,39 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
       );
   }
 
+  static const _mediaChannel = MethodChannel('dsh/media');
+
+  Future<void> _pasteClipboardImage() async {
+    final onInserted = widget.onContentInserted;
+    if (onInserted == null) return;
+    try {
+      final result = await _mediaChannel.invokeMapMethod<String, Object?>('readClipboardImage');
+      if (!mounted) return;
+      final bytes = result?['bytes'];
+      final mime = result?['mimeType'];
+      if (bytes is Uint8List && bytes.isNotEmpty) {
+        onInserted(
+          KeyboardInsertedContent(
+            mimeType: mime is String && mime.isNotEmpty ? mime : 'image/png',
+            uri: 'clipboard://image',
+            data: bytes,
+          ),
+        );
+        return;
+      }
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(appL10n.chatClipboardNoImage), persist: false));
+    } on PlatformException {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(appL10n.chatReadImageFailed), persist: false));
+    } on MissingPluginException {
+      return;
+    }
+  }
+
   void _startVoice() {
     final voice = widget.voice;
     if (voice == null) return;
@@ -492,18 +503,21 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     // One line centred in the keys' 40: the padding that makes it so, at
     // the current text size (very large text just grows the row).
     final line = MediaQuery.textScalerOf(context).scale(_fontSize) * _lineHeight;
-    final textPad = math.max(4.0, (_keySize - line) / 2);
+    final textPad = math.max(widget.footer != null ? 8.0 : 5.0, (_keySize - line) / 2);
     final voice = widget.voice;
     voice?.ensureFresh();
     final themeStyle = DshThemeStyle.of(context);
     final themeHint = themeStyle.localized(themeStyle.components.composerHint);
 
-    // The chat page's pet stands on the composer's top edge (outside a pet
-    // stage this is a plain pass-through).
+    // The chat page's pet stands on the unified Command Dock's top edge
+    // (outside a pet stage this is a plain pass-through).
     return PetPerch(
-      kind: PerchKind.composer,
+      kind: widget.running ? PerchKind.strip : PerchKind.composer,
       child: _ComposerGlass(
         open: widget.footer == null ? null : _open,
+        contextBar: widget.contextBar,
+        active: widget.running,
+        waiting: widget.waiting || widget.waitHint != null,
         child: ListenableBuilder(
           // The editor listens to text, selection and composing changes itself.
           // Its surrounding controls only need the draft's empty/nonempty edge.
@@ -587,6 +601,24 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                     ),
                     null => null,
                   },
+                  contextMenuBuilder: widget.onContentInserted != null && defaultTargetPlatform == TargetPlatform.iOS
+                      ? (context, editableTextState) {
+                          final items = List<ContextMenuButtonItem>.of(editableTextState.contextMenuButtonItems);
+                          items.add(
+                            ContextMenuButtonItem(
+                              label: context.l10n.chatPasteImage,
+                              onPressed: () {
+                                ContextMenuController.removeAny();
+                                unawaited(_pasteClipboardImage());
+                              },
+                            ),
+                          );
+                          return AdaptiveTextSelectionToolbar.buttonItems(
+                            anchors: editableTextState.contextMenuAnchors,
+                            buttonItems: items,
+                          );
+                        }
+                      : null,
                   readOnly: dictating || phase == VoicePhase.starting,
                   minLines: 1,
                   maxLines: widget.maxLines,
@@ -746,7 +778,12 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
               ],
             );
             final padded = Padding(
-              padding: EdgeInsets.fromLTRB(leading == null ? 18 : _keyGap, _keyGap, _keyGap, _keyGap),
+              padding: EdgeInsets.fromLTRB(
+                leading == null ? 16 : 9,
+                widget.footer != null ? 10 : 7,
+                9,
+                widget.footer != null ? 9 : 7,
+              ),
               child: content,
             );
             final closedBeamRadius = themeStyle.pack == null ? AppShape.xl : themeStyle.composerRadius;
@@ -790,25 +827,37 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   }
 }
 
-/// The composer's glass. With [open], its corners tighten as the composer opens, from
-/// the capsule into a rounded rectangle.
+/// Dual-shell architectural command dock: when [contextBar] is supplied, wraps
+/// a compact top context / live-activity lip and a recessed/elevated inner input
+/// card inside one continuous 22px studio tray.
 class _ComposerGlass extends StatelessWidget {
-  const _ComposerGlass({required this.open, required this.child});
+  const _ComposerGlass({
+    required this.open,
+    required this.child,
+    this.contextBar,
+    this.active = false,
+    this.waiting = false,
+  });
 
   final Animation<double>? open;
+  final Widget? contextBar;
+  final bool active;
+  final bool waiting;
   final Widget child;
 
-  static const _opened = BorderRadius.all(Radius.circular(AppShape.lg));
+  static const _opened = BorderRadius.all(Radius.circular(18));
 
   @override
   Widget build(BuildContext context) {
     final open = this.open;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final themeStyle = DshThemeStyle.of(context);
     final closedRadius = themeStyle.pack == null
         ? AppShape.radiusXl
         : BorderRadius.all(Radius.circular(themeStyle.composerRadius));
     final openedRadius = themeStyle.pack == null ? _opened : themeStyle.scaledBorderRadius(AppShape.lg);
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = theme.colorScheme;
     final GlassStyle? variantStyle = switch (themeStyle.components.composerStyle) {
       ThemeComposerStyle.floatingGlass => null,
       ThemeComposerStyle.solidPaper => GlassStyle(
@@ -836,18 +885,115 @@ class _ComposerGlass extends StatelessWidget {
             fallbackFill: fill == null ? null : Color.alphaBlend(fill, scheme.surface),
             hairline: border,
           );
-    if (open == null) {
-      return GlassSurface(tier: GlassTier.chrome, style: overrideStyle, borderRadius: closedRadius, child: child);
-    }
-    return AnimatedBuilder(
-      animation: open,
-      builder: (context, child) => GlassSurface(
-        tier: GlassTier.chrome,
-        style: overrideStyle,
-        borderRadius: BorderRadius.lerp(closedRadius, openedRadius, open.value),
+
+    // Default flagship nested Command Dock when no custom theme pack overrides it.
+    if (themeStyle.pack == null && overrideStyle == null) {
+      final innerCard = DecoratedBox(
+        decoration: ShapeDecoration(
+          color: dark ? const Color(0xFF1E222E) : const Color(0xFFFFFFFF),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: _opened,
+            side: BorderSide(
+              color: dark ? Colors.white.withValues(alpha: 0.11) : const Color(0xFFD7DCE7),
+              width: 0.65,
+            ),
+          ),
+          shadows: [
+            BoxShadow(
+              color: scheme.shadow.withValues(alpha: dark ? 0.24 : 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
         child: child,
-      ),
-      child: child,
+      );
+      final bar = contextBar;
+      if (bar == null) {
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            color: dark ? const Color(0xFF1E222E) : const Color(0xFFFFFFFF),
+            shape: RoundedSuperellipseBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(20)),
+              side: BorderSide(
+                color: dark ? Colors.white.withValues(alpha: 0.11) : const Color(0xFFD7DCE7),
+                width: 0.65,
+              ),
+            ),
+            shadows: [
+              BoxShadow(
+                color: scheme.shadow.withValues(alpha: dark ? 0.36 : 0.075),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+              BoxShadow(
+                color: scheme.shadow.withValues(alpha: dark ? 0.22 : 0.03),
+                blurRadius: 3,
+                offset: const Offset(0, 1),
+              ),
+            ],
+          ),
+          child: child,
+        );
+      }
+      final dsh = DshColors.of(context);
+      final baseTray = dark ? const Color(0xFF141720) : const Color(0xFFECEFF5);
+      final baseRim = dark ? Colors.white.withValues(alpha: 0.09) : const Color(0xFFD8DDE8);
+      final aura = waiting ? dsh.warning : scheme.primary;
+      final trayColor = active ? Color.lerp(baseTray, aura, dark ? 0.06 : 0.035)! : baseTray;
+      final trayRim = active ? Color.lerp(baseRim, aura, dark ? 0.34 : 0.28)! : baseRim;
+      const trayShape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(22)));
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          color: trayColor,
+          shape: trayShape.copyWith(side: BorderSide(color: trayRim, width: 0.65)),
+          shadows: [
+            BoxShadow(
+              color: (active ? aura : scheme.shadow).withValues(alpha: active ? (dark ? 0.16 : 0.09) : (dark ? 0.42 : 0.085)),
+              blurRadius: 22,
+              offset: const Offset(0, 7),
+            ),
+            BoxShadow(
+              color: scheme.shadow.withValues(alpha: dark ? 0.24 : 0.035),
+              blurRadius: 3,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: ClipPath(
+          clipper: const ShapeBorderClipper(shape: trayShape),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              bar,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                child: innerCard,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final Widget inner = open == null
+        ? GlassSurface(tier: GlassTier.chrome, style: overrideStyle, borderRadius: closedRadius, child: child)
+        : AnimatedBuilder(
+            animation: open,
+            builder: (context, child) => GlassSurface(
+              tier: GlassTier.chrome,
+              style: overrideStyle,
+              borderRadius: BorderRadius.lerp(closedRadius, openedRadius, open.value),
+              child: child,
+            ),
+            child: child,
+          );
+    if (contextBar == null) return inner;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [contextBar!, inner],
     );
   }
 }
@@ -904,8 +1050,8 @@ class _RenderComposerRows extends RenderBox
   /// The text's own inset once it has the line to itself.
   static const _inset = 8.0;
 
-  /// Between the text and the row under it.
-  static const _rows = 2.0;
+  /// Between the text and the toolbar row under it: comfortable vertical breath.
+  static const _rows = 9.0;
 
   Animation<double> _open;
   set open(Animation<double> value) {
@@ -1071,45 +1217,54 @@ class _SendButtonState extends State<_SendButton> {
     final mode = widget.mode;
     final themeStyle = DshThemeStyle.of(context);
     final sendStyle = themeStyle.components.sendButtonStyle;
-    final inkMic = mode == _KeyMode.mic && sendStyle == ThemeSendButtonStyle.ink;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final defaultStudioOrb = themeStyle.pack == null && themeStyle.sendButton == null;
+    final inkMic = mode == _KeyMode.mic && (sendStyle == ThemeSendButtonStyle.ink || defaultStudioOrb);
     final tonalKey = sendStyle == ThemeSendButtonStyle.tonal;
     final outlinedKey = sendStyle == ThemeSendButtonStyle.outlined;
     final mic = mode == _KeyMode.mic || widget.quiet;
     final active = enabled || widget.busy;
+    final studioOrbBg = dark ? const Color(0xFFF4F6FA) : const Color(0xFF111318);
+    final studioOrbFg = dark ? const Color(0xFF111318) : const Color(0xFFFFFFFF);
     final bg = inkMic
-        ? colors.onSurface
+        ? (defaultStudioOrb ? studioOrbBg : colors.onSurface)
         : mic
         ? colors.onSurface.withValues(alpha: 0.06)
         : active
         ? (themeStyle.sendButton ??
-              (outlinedKey
+              (defaultStudioOrb
+                  ? studioOrbBg
+                  : outlinedKey
                   ? Colors.transparent
                   : tonalKey
                   ? colors.primaryContainer
                   : colors.primary))
-        : colors.onSurface.withValues(alpha: 0.12);
+        : colors.onSurface.withValues(alpha: 0.09);
     final fg = inkMic
-        ? colors.surface
+        ? (defaultStudioOrb ? studioOrbFg : colors.surface)
         : mic
         ? colors.onSurface
         : active
         ? (themeStyle.onSendButton ??
-              (outlinedKey
+              (defaultStudioOrb
+                  ? studioOrbFg
+                  : outlinedKey
                   ? colors.primary
                   : tonalKey
                   ? colors.onPrimaryContainer
                   : colors.onPrimary))
-        : colors.onSurface.withValues(alpha: 0.38);
+        : colors.onSurface.withValues(alpha: 0.34);
     // The outline belongs to the filled state: the mic and the disabled key keep their own look.
     final outline = outlinedKey && !inkMic && !mic && active
         ? BorderSide(color: colors.primary, width: 1.5)
         : BorderSide.none;
     final keyShape = themeStyle.keyShape;
+    final primarySolid = (inkMic || (!mic && active)) && !outlinedKey && !tonalKey;
     final (icon, size, label) = switch (mode) {
-      _KeyMode.send => (AppIcons.send, 20.0, widget.sendLabel ?? l10n.commonSend),
-      _KeyMode.stopRun => (AppIcons.stopGenerating, 18.0, l10n.chatStopGenerating),
-      _KeyMode.mic => (AppIcons.voice, 20.0, l10n.chatVoiceInput),
-      _KeyMode.stopVoice => (AppIcons.stopGenerating, 18.0, l10n.chatStopVoiceInput),
+      _KeyMode.send => (AppIcons.send, 15.5, widget.sendLabel ?? l10n.commonSend),
+      _KeyMode.stopRun => (AppIcons.stopGenerating, 12.5, l10n.chatStopGenerating),
+      _KeyMode.mic => (AppIcons.voice, 15.5, l10n.chatVoiceInput),
+      _KeyMode.stopVoice => (AppIcons.stopGenerating, 12.5, l10n.chatStopVoiceInput),
     };
     return Semantics(
       button: true,
@@ -1139,10 +1294,35 @@ class _SendButtonState extends State<_SendButton> {
                 ? ShapeDecoration(
                     color: bg,
                     shape: keyShape.copyWith(side: outline),
+                    shadows: primarySolid
+                        ? [BoxShadow(color: bg.withValues(alpha: 0.22), blurRadius: 8, offset: const Offset(0, 2))]
+                        : null,
                   )
                 : outlinedKey
-                ? BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.fromBorderSide(outline))
-                : BoxDecoration(color: bg, shape: BoxShape.circle),
+                ? ShapeDecoration(
+                    color: bg,
+                    shape: CircleBorder(side: outline),
+                  )
+                : ShapeDecoration(
+                    color: bg,
+                    shape: CircleBorder(
+                      side: primarySolid
+                          ? BorderSide(
+                              color: dark ? Colors.white.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.14),
+                              width: 0.6,
+                            )
+                          : BorderSide.none,
+                    ),
+                    shadows: primarySolid
+                        ? [
+                            BoxShadow(
+                              color: colors.shadow.withValues(alpha: dark ? 0.32 : 0.18),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
+                  ),
             child: AnimatedSwitcher(
               duration: fluid ? AppMotion.standard : AppMotion.of(context, AppMotion.quick),
               switchInCurve: fluid ? Curves.linear : AppMotion.enter,

@@ -105,18 +105,24 @@ class StripRiskChip extends StatefulWidget {
     required this.semanticsLabel,
     required this.onTap,
     this.closes = false,
+    this.compact = false,
   });
 
   /// 「自动允许中 ×」: a tap switches auto-approve off.
-  factory StripRiskChip.autoApprove(BuildContext context, {Key? key, required VoidCallback onDisable}) =>
-      StripRiskChip(
-        key: key,
-        icon: AppIcons.autoApprove,
-        label: context.l10n.chatAutoApproving,
-        semanticsLabel: context.l10n.chatAutoApproveCommands,
-        onTap: onDisable,
-        closes: true,
-      );
+  factory StripRiskChip.autoApprove(
+    BuildContext context, {
+    Key? key,
+    required VoidCallback onDisable,
+    bool compact = false,
+  }) => StripRiskChip(
+    key: key,
+    icon: AppIcons.autoApprove,
+    label: context.l10n.chatAutoApproving,
+    semanticsLabel: context.l10n.chatAutoApproveCommands,
+    onTap: onDisable,
+    closes: true,
+    compact: compact,
+  );
 
   /// 「⚠ 完全权限」: a tap opens the conversation's permissions.
   factory StripRiskChip.permission(
@@ -124,12 +130,14 @@ class StripRiskChip extends StatefulWidget {
     Key? key,
     required String preset,
     required VoidCallback onTap,
+    bool compact = false,
   }) => StripRiskChip(
     key: key,
     icon: AppIcons.permissionRisky,
     label: permissionName(preset),
     semanticsLabel: context.l10n.nearbyPermissionPill(permissionName(preset)),
     onTap: onTap,
+    compact: compact,
   );
 
   final IconData icon;
@@ -139,6 +147,9 @@ class StripRiskChip extends StatefulWidget {
 
   /// Ends in ⓧ: the tap turns it off.
   final bool closes;
+
+  /// Slim 22dp pill used when embedded inside the docked activity header.
+  final bool compact;
 
   /// The activity strip's height.
   static const height = 36.0;
@@ -178,6 +189,9 @@ class _StripRiskChipState extends State<StripRiskChip> {
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
     final fg = dsh.onWarningContainer;
+    final chipHeight = widget.compact ? 22.0 : StripRiskChip.height;
+    final chipInset = widget.compact ? 7.0 : StripRiskChip.inset;
+    final chipGlyph = widget.compact ? 12.5 : StripRiskChip.glyph;
     return Semantics(
       button: true,
       label: widget.semanticsLabel,
@@ -191,35 +205,39 @@ class _StripRiskChipState extends State<StripRiskChip> {
         child: InkWell(
           onTap: widget.onTap,
           child: SizedBox(
-            height: StripRiskChip.height,
+            height: chipHeight,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: StripRiskChip.inset),
+              padding: EdgeInsets.symmetric(horizontal: chipInset),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.icon, size: StripRiskChip.glyph, color: fg),
+                  Icon(widget.icon, size: chipGlyph, color: fg),
                   AnimatedSize(
                     duration: AppMotion.of(context, AppMotion.standard),
                     curve: AppMotion.std,
                     child: _words
                         ? Padding(
-                            padding: const EdgeInsets.only(left: 6),
+                            padding: EdgeInsets.only(left: widget.compact ? 4 : 6),
                             child: Text(
                               widget.label,
                               maxLines: 1,
                               softWrap: false,
-                              style: theme.textTheme.labelMedium?.copyWith(color: fg),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontSize: widget.compact ? 10.8 : null,
+                                color: fg,
+                                height: 1.2,
+                              ),
                             ),
                           )
-                        : const SizedBox(height: StripRiskChip.glyph),
+                        : SizedBox(height: chipGlyph),
                   ),
                   if (widget.closes) ...[
-                    const SizedBox(width: 6),
+                    SizedBox(width: widget.compact ? 4 : 6),
                     Container(
-                      width: StripRiskChip.glyph,
-                      height: StripRiskChip.glyph,
-                      decoration: BoxDecoration(color: fg.withValues(alpha: 0.12), shape: BoxShape.circle),
-                      child: Icon(AppIcons.close, size: 12, color: fg),
+                      width: widget.compact ? 13.5 : StripRiskChip.glyph,
+                      height: widget.compact ? 13.5 : StripRiskChip.glyph,
+                      decoration: BoxDecoration(color: fg.withValues(alpha: 0.14), shape: BoxShape.circle),
+                      child: Icon(AppIcons.close, size: widget.compact ? 10 : 12, color: fg),
                     ),
                   ],
                 ],

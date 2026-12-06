@@ -178,7 +178,12 @@ class AgentRow extends StatelessWidget {
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.4, color: theme.colorScheme.onSurface),
+      style: theme.textTheme.bodyLarge?.copyWith(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        height: 1.32,
+        color: theme.colorScheme.onSurface,
+      ),
     );
     return Semantics(
       button: onTap != null,
@@ -187,14 +192,14 @@ class AgentRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
+          constraints: const BoxConstraints(minHeight: 54),
           child: Padding(
-            padding: EdgeInsets.fromLTRB(ListPageRow.horizontal + depth * indent, 10, ListPageRow.trailingPad, 10),
+            padding: EdgeInsets.fromLTRB(ListPageRow.horizontal + depth * indent, 8, ListPageRow.trailingPad, 8),
             child: Row(
               children: [
                 SizedBox(
                   width: ListPageRow.glyphSlot,
-                  child: Center(child: AgentAvatar(name, working: tone == StatusTone.busy)),
+                  child: Center(child: AgentAvatar(name, size: 26, working: tone == StatusTone.busy)),
                 ),
                 const SizedBox(width: ListPageRow.gap),
                 Expanded(
@@ -212,11 +217,11 @@ class AgentRow extends StatelessWidget {
                         )
                       else
                         titleText,
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1.5),
                       DefaultTextStyle.merge(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: colors.textTertiary),
                         child: subtitle,
                       ),
                     ],
@@ -338,20 +343,44 @@ class LineageSummary extends StatelessWidget {
         : all.any((n) => n.state == AgentRunState.failed)
         ? StatusTone.error
         : StatusTone.ok;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        StatusDot(tone: tone, size: 6),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: 0.055)
+            : theme.colorScheme.onSurface.withValues(alpha: 0.045),
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.08)
+                : theme.colorScheme.onSurface.withValues(alpha: 0.065),
+            width: 0.5,
           ),
         ),
-      ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StatusDot(tone: tone, size: 6),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: DshColors.of(context).textTertiary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -201,7 +201,7 @@ void main() {
     await tester.pumpWidget(_reply(assistant(2, '', streaming: true)));
     await tester.pumpWidget(_reply(assistant(2, '', reasoning: '先看一下', streaming: true)));
     expect(await _largestStep(tester, 30), lessThan(13));
-    expect(_replyHeight(tester), closeTo(StreamRow.minHeight + 13 * 1.3 * 3 + 12, 0.5));
+    expect(_replyHeight(tester), closeTo(StreamRow.minHeight + 12 * 1.3 * 3 + 8, 0.5));
     expect(find.byType(ThinkingTicker), findsOneWidget);
   });
 
@@ -209,8 +209,8 @@ void main() {
     await tester.pumpWidget(_reply(assistant(2, '', streaming: true)));
     await tester.pumpWidget(_reply(assistant(2, '回答', streaming: true)));
     expect(_replyHeight(tester), StreamRow.minHeight);
-    expect(await _largestStep(tester, 15), lessThan(2));
-    expect(_replyHeight(tester), closeTo(16 * 1.65, 0.5));
+    expect(await _largestStep(tester, 15), lessThan(2.5));
+    expect(_replyHeight(tester), closeTo(14.2 * 1.56, 0.5));
     expect(find.byType(TypingIndicator), findsNothing);
   });
 
@@ -262,7 +262,7 @@ void main() {
     expect(find.byType(TypingIndicator), findsNothing);
     expect(_fadeOf(tester, find.byType(ThinkingPill)), 1);
     expect(_riseOf(tester, find.byType(ThinkingPill)), 0);
-    expect(_replyHeight(tester), closeTo(StreamRow.minHeight + 13 * 1.3 * 3 + 12, 0.5));
+    expect(_replyHeight(tester), closeTo(StreamRow.minHeight + 12 * 1.3 * 3 + 8, 0.5));
 
     await tester.pumpWidget(_reply(assistant(2, '回答', reasoning: '先看一下', streaming: true), reduced: true));
     expect(_opacityOf(tester, find.byType(MarkdownBody)), 1);

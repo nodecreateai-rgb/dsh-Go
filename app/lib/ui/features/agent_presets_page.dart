@@ -14,6 +14,7 @@ import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/connection_state.dart';
 import '../../state/features_state.dart';
+import '../../state/new_chat_modes.dart' show hiddenNewChatPresets;
 import '../../state/preset_editor_state.dart';
 import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
@@ -93,6 +94,7 @@ class AgentPresetsPage extends ConsumerWidget {
     final client = ref.read(activeConnectionProvider).value?.client;
     final creator = creatorAvailable(ref.read(agentPresetsProvider).value);
     final custom = !builtInAgentPresets.contains(preset.id);
+    final allowDefault = !hiddenNewChatPresets.contains(preset.id);
     final action = await showAppSheet<(String, PluginBundle?)>(
       context,
       builder: (sheet) => SafeArea(
@@ -122,16 +124,17 @@ class AgentPresetsPage extends ConsumerWidget {
                       ),
                     SheetGroup(
                       children: [
-                        ListPageRow(
-                          icon: preset.isDefault ? AppIcons.isDefault : AppIcons.setDefault,
-                          title: preset.isDefault
-                              ? context.l10n.featuresPresetAlreadyDefault
-                              : context.l10n.featuresPresetSetDefault,
-                          chevron: false,
-                          onTap: preset.isDefault || preset.broken != null
-                              ? null
-                              : () => Navigator.pop(sheet, ('default', null)),
-                        ),
+                        if (allowDefault)
+                          ListPageRow(
+                            icon: preset.isDefault ? AppIcons.isDefault : AppIcons.setDefault,
+                            title: preset.isDefault
+                                ? context.l10n.featuresPresetAlreadyDefault
+                                : context.l10n.featuresPresetSetDefault,
+                            chevron: false,
+                            onTap: preset.isDefault || preset.broken != null
+                                ? null
+                                : () => Navigator.pop(sheet, ('default', null)),
+                          ),
                         ListPageRow(
                           icon: AppIcons.viewConfig,
                           title: context.l10n.featuresPresetViewConfig,
@@ -252,7 +255,7 @@ class AgentPresetsPage extends ConsumerWidget {
                     title: agentPresetName(preset),
                     badge: preset.broken != null
                         ? PluginBadge(l10n.featuresLoadFailed, tone: PluginBadgeTone.danger)
-                        : preset.isDefault
+                        : preset.isDefault && !hiddenNewChatPresets.contains(preset.id)
                         ? PluginBadge(l10n.featuresNewChatDefault, tone: PluginBadgeTone.official)
                         : null,
                     subtitle: agentPresetDescription(preset),

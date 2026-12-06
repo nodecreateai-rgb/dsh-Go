@@ -1137,6 +1137,14 @@ void main() {
       expect(state().pending, isEmpty);
     });
 
+    test('dismissFailed removes a failed submission without resending', () async {
+      final failed = await failedSubmission();
+      expect(chat().dismissFailed(failed), isTrue);
+      expect(state().pending, isEmpty);
+      expect(client.prompts, hasLength(1));
+      expect(chat().dismissFailed(failed), isFalse);
+    });
+
     test('an explicitly cancelled queue item is not a failed claim', () async {
       await chat().send('cancel this', mode: SendMode.queue);
       final requestId = client.prompts.single.requestId!;

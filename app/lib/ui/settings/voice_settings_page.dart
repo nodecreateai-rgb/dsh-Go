@@ -9,6 +9,7 @@ import '../../l10n/l10n.dart';
 import '../../speech/speech_audio.dart';
 import '../../speech/speech_settings.dart';
 import '../../state/android_features.dart';
+import '../../state/hosts_state.dart';
 import '../../state/streaming_asr_model_state.dart';
 import '../../state/streaming_asr_state.dart' show SystemAsrReadiness, ohosStreamingAsrReadyProvider;
 import '../../state/voice_model_state.dart';
@@ -96,14 +97,19 @@ class VoiceSettingsTile extends ConsumerWidget {
   final int tint;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SettingsTile(
-    key: const ValueKey('settings-voice'),
-    icon: AppIcons.voice,
-    tint: tint,
-    spot: SettingsIndex.entry(SettingsPageId.voice),
-    value: Text(voiceModeLabel(context.l10n, wordsForIos ? VoiceMode.system : ref.watch(voiceSettingsProvider))),
-    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoiceSettingsPage())),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stored = ref.watch(voiceSettingsProvider);
+    final ios = ref.watch(operatingSystemProvider) == 'ios' || wordsForIos;
+    final noLocalModel = ref.watch(harmonyLocalVoiceProvider) || (ios && ref.watch(activeHostProvider).isLocal);
+    return SettingsTile(
+      key: const ValueKey('settings-voice'),
+      icon: AppIcons.voice,
+      tint: tint,
+      spot: SettingsIndex.entry(SettingsPageId.voice),
+      value: Text(voiceModeLabel(context.l10n, noLocalModel ? voiceModeOnHarmonyLocal(stored) : stored)),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoiceSettingsPage())),
+    );
+  }
 }
 
 class VoiceSettingsPage extends ConsumerStatefulWidget {
@@ -127,8 +133,10 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final harmonyLocal = ref.watch(harmonyLocalVoiceProvider);
+    final ios = ref.watch(operatingSystemProvider) == 'ios' || wordsForIos;
+    final noLocalModel = harmonyLocal || (ios && ref.watch(activeHostProvider).isLocal);
     final stored = ref.watch(voiceSettingsProvider);
-    final selected = harmonyLocal ? voiceModeOnHarmonyLocal(stored) : stored;
+    final selected = noLocalModel ? voiceModeOnHarmonyLocal(stored) : stored;
     final ohos = ref.watch(operatingSystemProvider) == 'ohos';
     final languages = ohos ? ref.watch(voiceCapabilitiesProvider).value?.languages : null;
     final chineseOnly = languages != null && languages.isNotEmpty && languages.every((l) => l.startsWith('zh'));
@@ -157,46 +165,51 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           title: l10n.voiceModeSection,
           footer: harmonyLocal ? Text(l10n.harmonyVoiceLocalLine, key: const ValueKey('voice-local-line')) : null,
           children: [
-            if (wordsForIos)
-              SettingsTile(title: voiceModeLabel(l10n, VoiceMode.system), subtitle: l10n.iosVoiceSystemHint),
-            if (!wordsForIos)
-              for (final mode in VoiceMode.values)
-                if (!harmonyLocal || mode != VoiceMode.engine)
-                  Semantics(
-                    checked: selected == mode,
-                    inMutuallyExclusiveGroup: true,
-                    child: SettingsTile(
-                      key: ValueKey('voice-mode-${mode.name}'),
-                      title: voiceModeLabel(l10n, mode),
-                      subtitle: switch (mode) {
-                        VoiceMode.auto => harmonyLocal ? l10n.harmonyVoiceAutoHint : l10n.voiceModeAutoHint,
-                        VoiceMode.deepseek => l10n.voiceModeDeepseekHint,
-                        VoiceMode.system =>
-                          !ohos
-                              ? l10n.voiceModeSystemHint
-                              : chineseOnly
-                              ? l10n.harmonyVoiceSystemHintChinese
-                              : l10n.harmonyVoiceSystemHint,
-                        VoiceMode.engine => l10n.voiceModeEngineHint,
-                        VoiceMode.cloud => l10n.voiceModeCloudHint,
-                      },
-                      trailing: SizedBox.square(
-                        dimension: 32,
-                        child: Icon(selected == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
+            for (final mode in VoiceMode.values)
+              if (!noLocalModel || mode != VoiceMode.engine)
+                Semantics(
+                  checked: selected == mode,
+                  inMutuallyExclusiveGroup: true,
+                  child: SettingsTile(
+                    key: ValueKey('voice-mode-${mode.name}'),
+                    title: voiceModeLabel(l10n, mode),
+                    subtitle: switch (mode) {
+                      VoiceMode.auto => harmonyLocal ? l10n.harmonyVoiceAutoHint : l10n.voiceModeAutoHint,
+                      VoiceMode.deepseek => l10n.voiceModeDeepseekHint,
+                      VoiceMode.system =>
+                        ios
+                            ? l10n.iosVoiceSystemHint
+                            : !ohos
+                            ? l10n.voiceModeSystemHint
+                            : chineseOnly
+                            ? l10n.harmonyVoiceSystemHintChinese
+                            : l10n.harmonyVoiceSystemHint,
+                      VoiceMode.engine => l10n.voiceModeEngineHint,
+                      VoiceMode.cloud => l10n.voiceModeCloudHint,
+                    },
+                    trailing: SizedBox.square(
+                      dimension: 24,
+                      child: Icon(
+                        selected == mode ? AppIcons.radioOn : AppIcons.radioOff,
+                        size: 18,
+                        color: selected == mode
+                            ? Theme.of(context).colorScheme.primary
+                            : DshColors.of(context).textTertiary,
                       ),
-                      onTap: () => unawaited(ref.read(voiceSettingsProvider.notifier).setMode(mode)),
                     ),
+                    onTap: () => unawaited(ref.read(voiceSettingsProvider.notifier).setMode(mode)),
                   ),
+                ),
           ],
         ),
-        if (!wordsForIos && selected == VoiceMode.cloud) const _CloudAsrForm(),
-        if (!harmonyLocal && !wordsForIos)
+        if (selected == VoiceMode.cloud) const _CloudAsrForm(),
+        if (!harmonyLocal && !ios)
           SettingsSection(
             title: l10n.voiceModelSection,
             footer: Text(l10n.voiceModelFooter),
             children: const [VoiceModelCard()],
           ),
-        if (!wordsForIos)
+        if (!ios)
           SettingsSection(
             title: l10n.speechLiveSection,
             footer: Text(ohos ? l10n.speechLiveSystemFooter : l10n.speechLiveFooter),
@@ -209,6 +222,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           children: [
             SettingsTile(
               key: const ValueKey('speech-call-backdrop'),
+              icon: AppIcons.image,
+              tinted: false,
               title: l10n.speechBackdropTitle,
               value: Text(switch (call.backdrop) {
                 CallBackdrop.sea => l10n.speechBackdropSea,
@@ -219,6 +234,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             ),
             SettingsSwitchTile(
               key: const ValueKey('speech-call-barge-in'),
+              icon: AppIcons.voice,
+              tinted: false,
               title: l10n.speechCallBargeIn,
               subtitle: l10n.speechCallBargeInHint,
               value: call.bargeIn,
@@ -226,6 +243,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             ),
             SettingsSegmentTile<CallPause>(
               key: const ValueKey('speech-call-pause'),
+              icon: AppIcons.time,
+              tinted: false,
               title: l10n.speechCallPause,
               subtitle: l10n.speechCallPauseHint,
               segments: callPauseSegments(l10n),
@@ -234,6 +253,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             ),
             SettingsSwitchTile(
               key: const ValueKey('speech-call-spoken'),
+              icon: AppIcons.chat,
+              tinted: false,
               title: l10n.speechCallSpoken,
               subtitle: l10n.speechCallSpokenHint,
               value: call.spoken,
@@ -241,6 +262,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             ),
             SettingsSwitchTile(
               key: const ValueKey('speech-call-speaker'),
+              icon: AppIcons.readAloud,
+              tinted: false,
               title: l10n.speechCallSpeaker,
               subtitle: l10n.speechCallSpeakerHint,
               value: call.speaker,
@@ -248,6 +271,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             ),
             SettingsSwitchTile(
               key: const ValueKey('speech-call-cue'),
+              icon: AppIcons.notifications,
+              tinted: false,
               title: l10n.speechCallCue,
               subtitle: l10n.speechCallCueHint,
               value: call.cue,
@@ -255,6 +280,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
             ),
             SettingsSwitchTile(
               key: const ValueKey('speech-call-background'),
+              icon: AppIcons.keepAlive,
+              tinted: false,
               title: l10n.speechCallBackground,
               subtitle: l10n.speechCallBackgroundHint,
               value: call.background,

@@ -32,7 +32,7 @@ class PageHero extends StatelessWidget {
     this.stats = const [],
     this.trailing,
     this.titleMaxLines = 2,
-    this.padding = const EdgeInsets.fromLTRB(24, 4, 24, 20),
+    this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
   });
 
   /// The graphic on the left, 56dp works best (status ring, avatar, icon tile).
@@ -53,57 +53,90 @@ class PageHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final colors = DshColors.of(context);
+    final dividerColor = dark
+        ? Colors.white.withValues(alpha: 0.08)
+        : scheme.onSurface.withValues(alpha: 0.07);
     return Padding(
       padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              if (leading case final leading?) ...[leading, const SizedBox(width: 16)],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        maxLines: titleMaxLines,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineSmall,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                if (leading case final leading?) ...[leading, const SizedBox(width: 14)],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          maxLines: titleMaxLines,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.headlineSmall?.copyWith(fontSize: 19, fontWeight: FontWeight.w700),
+                        ),
                       ),
-                    ),
-                    if (subtitle case final subtitle?) ...[
-                      const SizedBox(height: 2),
-                      DefaultTextStyle.merge(
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: colors.textTertiary),
-                        child: subtitle,
-                      ),
+                      if (subtitle case final subtitle?) ...[
+                        const SizedBox(height: 2),
+                        DefaultTextStyle.merge(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, color: colors.textTertiary),
+                          child: subtitle,
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (trailing case final trailing?) ...[const SizedBox(width: 12), trailing],
-            ],
+                if (trailing case final trailing?) ...[const SizedBox(width: 10), trailing],
+              ],
+            ),
           ),
           if (stats.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (i, (value, label)) in stats.indexed) ...[
-                  if (i > 0) const SizedBox(width: 12),
-                  Expanded(
-                    child: HeroStat(value: value, label: label),
+            const SizedBox(height: 14),
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: dark ? const Color(0xFF151923) : const Color(0xFFFFFFFF),
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(13)),
+                  side: BorderSide(color: dividerColor, width: 0.5),
+                ),
+                shadows: [
+                  BoxShadow(
+                    color: scheme.shadow.withValues(alpha: dark ? 0.18 : 0.03),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
                 ],
-              ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, (value, label)) in stats.indexed) ...[
+                        if (i > 0)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                            child: SizedBox(width: 0.5, child: ColoredBox(color: dividerColor)),
+                          ),
+                        Expanded(
+                          child: HeroStat(value: value, label: label),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ],
@@ -129,8 +162,10 @@ class HeroStat extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
-    final numberStyle = AppType.tabular(theme.textTheme.titleLarge!);
-    final unitStyle = theme.textTheme.labelMedium?.copyWith(color: colors.textTertiary, fontWeight: FontWeight.w400);
+    final numberStyle = AppType.tabular(
+      theme.textTheme.titleMedium!.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+    );
+    final unitStyle = theme.textTheme.labelSmall?.copyWith(color: colors.textTertiary, fontWeight: FontWeight.w400);
     final match = _numberThenUnit.firstMatch(value.trim());
     final Widget figure = match == null
         ? Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: numberStyle)
@@ -150,16 +185,17 @@ class HeroStat extends StatelessWidget {
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          figure,
-          const SizedBox(height: 2),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+            style: theme.textTheme.labelSmall?.copyWith(fontSize: 10.5, color: colors.textTertiary),
           ),
+          const SizedBox(height: 2),
+          figure,
         ],
       ),
     );

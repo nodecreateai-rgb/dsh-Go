@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/cot_translation_state.dart';
 import '../../../state/sessions_state.dart';
+import '../../../state/settings_state.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/pressable.dart';
 import '../../common/smooth_size.dart';
@@ -139,21 +140,10 @@ class _ThinkingPillState extends State<ThinkingPill> {
 
     final header = Row(
       children: [
-        SizedBox.square(
-          dimension: StreamRow.lead,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: brand.withValues(alpha: dark ? 0.18 : 0.10),
-              shape: Squircle.border(StreamRow.lead * 0.32),
-            ),
-            child: Center(
-              // 思考中是一颗慢慢变形的点阵小光球(Libraries.dev 思考光球),想完换回静止的图形
-              // (和标签一样直接换,不叠着淡入淡出)。
-              child: active
-                  ? ThinkingOrb(state: OrbState.breathing, size: OrbSize.px20, displaySize: 18, ink: OrbInk.tint(brand))
-                  : ThinkGlyph(size: 15, color: brand),
-            ),
-          ),
+        StreamLead(
+          child: active
+              ? ThinkingOrb(state: OrbState.breathing, size: OrbSize.px20, displaySize: 15, ink: OrbInk.tint(brand))
+              : ThinkGlyph(size: 14.5, color: brand.withValues(alpha: dark ? 0.92 : 0.88)),
         ),
         const SizedBox(width: StreamRow.gap),
         // 标签直接换字,不做淡入淡出:两个词叠在同一个位置上闪一下更乱。
@@ -166,7 +156,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
               blendMode: BlendMode.dstIn,
               shaderCallback: (rect) => LinearGradient(
                 colors: const [Colors.black, Colors.transparent],
-                stops: [((rect.width - 40) / rect.width).clamp(0.0, 1.0), 1],
+                stops: [((rect.width - 36) / rect.width).clamp(0.0, 1.0), 1],
               ).createShader(rect),
               child: Text(preview, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: detail),
             ),
@@ -214,26 +204,27 @@ class _ThinkingPillState extends State<ThinkingPill> {
             );
     }
 
-    // 实时窗口和展开的全文共用同一个槽:同一时刻只画一块内容。两块各自
-    // 做动画会一段淡出、一段淡入,两段文字叠在一起闪。
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final brand = dark ? Color.lerp(_brandBlue, Colors.white, 0.3)! : _brandBlue;
+
+    // 实时窗口和展开的全文共用同一个槽:同一时刻只画一块内容。
     if (open) {
       _body = SmoothSize(
-        // 流式思考的块高按行瞬长。高度再做一次动画会和文字上滑、列表追底叠在
-        // 一起 —— 文字越快，看起来越像在上下抖。展开全文、收起时才要动画。
         duration: active && !_expanded ? Duration.zero : AppMotion.of(context, AppMotion.quick),
         alignment: AlignmentDirectional.topCenter,
         child: StreamThread(
-          child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 8), child: reasoningBody()),
+          color: brand.withValues(alpha: active ? 0.42 : 0.24),
+          child: Padding(padding: const EdgeInsets.only(top: 2, bottom: 6), child: reasoningBody()),
         ),
       );
     }
 
+    // Pure editorial Reasoning Rail — zero heavy white card box around thinking prose!
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         _header,
-        // 一个槽:思考中是实时窗口,点开换成全文,一轮结束收起。
         ExpandReveal(open: open && !_windowHeld, child: _body ?? const SizedBox.shrink()),
       ],
     );
@@ -681,10 +672,14 @@ class _TranslationHolder {
   /// 正在看译文(false = 用户切回了原文)。
   bool showTranslation = false;
 
+  /// 已自动发起过一次展开翻译，避免用户切回原文或失败后重复自动触发。
+  bool autoStarted = false;
+
   void reset() {
     controller?.dispose();
     controller = null;
     showTranslation = false;
+    autoStarted = false;
   }
 
   void dispose() => controller?.dispose();
@@ -770,10 +765,17 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
     final controller = holder.controller;
     final limits = ref.watch(cotTranslationProvider).value;
     final translator = ref.watch(reasoningTranslatorProvider);
+    final autoTranslate = ref.watch(settingsProvider.select((s) => s.translateReasoning));
     final offered =
         limits != null &&
         translator != null &&
         reasoningNeedsTranslation(widget.text, limits.targetFor(reasoningUiLanguage));
+    if (autoTranslate && controller == null && offered && !holder.autoStarted) {
+      holder.autoStarted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.holder.controller == null) _start(limits, translator);
+      });
+    }
     final failed = controller?.failed ?? false;
     final showing = holder.showTranslation && controller != null && !failed;
     final body = _CollapsibleReasoningBody(
@@ -820,7 +822,7 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.only(bottom: 3),
           child: Row(mainAxisSize: MainAxisSize.min, children: tools),
         ),
         body,
@@ -829,7 +831,7 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
   }
 }
 
-/// 工具条上的小胶囊:左右等距 10,图标 14、字 12.5。
+/// 轻量化行内翻译微按钮：无厚重胶囊框，安静贴合思考正文顶部。
 class _TranslateChip extends StatelessWidget {
   const _TranslateChip({required this.icon, required this.label, required this.onTap});
 
@@ -840,31 +842,39 @@ class _TranslateChip extends StatelessWidget {
   /// Held down: 翻译设置 (target language, translation service).
   void _settings(BuildContext context) => unawaited(openSettingsPage(context, 'cot-translation'));
 
-  static const height = 26.0;
-  static const padding = 10.0;
+  static const height = 20.0;
+  static const padding = 6.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final fg = theme.colorScheme.onSurfaceVariant;
+    final accent = theme.colorScheme.primary;
     return Pressable(
       onTap: onTap,
       onLongPress: () => _settings(context),
       semanticLabel: label,
       child: Container(
         constraints: const BoxConstraints(minHeight: height),
-        padding: const EdgeInsets.symmetric(horizontal: padding),
+        padding: const EdgeInsets.symmetric(horizontal: padding, vertical: 2),
         decoration: ShapeDecoration(
-          color: dark ? Colors.white.withValues(alpha: 0.08) : theme.colorScheme.onSurface.withValues(alpha: 0.06),
+          color: accent.withValues(alpha: dark ? 0.14 : 0.08),
           shape: const StadiumBorder(),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: fg),
-            const SizedBox(width: 4),
-            Text(label, style: theme.textTheme.labelMedium?.copyWith(fontSize: 12.5, height: 1.2, color: fg)),
+            Icon(icon, size: 11, color: accent),
+            const SizedBox(width: 3.5),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                height: 1.15,
+                color: accent,
+              ),
+            ),
           ],
         ),
       ),

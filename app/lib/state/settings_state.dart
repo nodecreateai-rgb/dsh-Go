@@ -25,6 +25,7 @@ class AppSettings {
     this.hardwareEnterSends = false,
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
+    this.translateReasoning = true,
     this.visualReplies = true,
     this.customProviderIds = const {},
     this.companionLightModel = 'deepseek-flash',
@@ -68,6 +69,9 @@ class AppSettings {
   /// messages into one summary line above the answer (DSH Web's default).
   final bool foldCompletedTurns;
 
+  /// Automatically translate foreign-language reasoning when the user expands a thinking block.
+  final bool translateReasoning;
+
   /// Tell the local DSH it may answer with ```dsh-ui views (charts, cards,
   /// options): a section of the managed AGENTS.md, written at engine start.
   /// Off only drops the instructions; views that arrive are still drawn.
@@ -100,6 +104,7 @@ class AppSettings {
     bool? hardwareEnterSends,
     double? chatTextScale,
     bool? foldCompletedTurns,
+    bool? translateReasoning,
     bool? visualReplies,
     Set<String>? customProviderIds,
     String? companionLightModel,
@@ -117,6 +122,7 @@ class AppSettings {
     hardwareEnterSends: hardwareEnterSends ?? this.hardwareEnterSends,
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
+    translateReasoning: translateReasoning ?? this.translateReasoning,
     visualReplies: visualReplies ?? this.visualReplies,
     customProviderIds: customProviderIds ?? this.customProviderIds,
     companionLightModel: companionLightModel ?? this.companionLightModel,
@@ -144,6 +150,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _hardwareEnterKey = 'hardware_enter_sends';
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
+  static const _translateReasoningKey = 'translate_reasoning';
   static const _visualRepliesKey = 'visual_replies';
   static const _companionLightModelKey = 'companion_light_model';
   static const _secure = AppSecureStorage();
@@ -193,6 +200,7 @@ class SettingsController extends Notifier<AppSettings> {
       hardwareEnterSends: prefs.getBool(_hardwareEnterKey) ?? false,
       chatTextScale: _knownScale(prefs.getDouble(_chatTextScaleKey)),
       foldCompletedTurns: prefs.getBool(_foldTurnsKey) ?? true,
+      translateReasoning: prefs.getBool(_translateReasoningKey) ?? true,
       visualReplies: prefs.getBool(_visualRepliesKey) ?? true,
       customProviderIds: providerIds,
       companionLightModel: prefs.getString(_companionLightModelKey) ?? const AppSettings().companionLightModel,
@@ -297,6 +305,12 @@ class SettingsController extends Notifier<AppSettings> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_foldTurnsKey, value);
     state = state.copyWith(foldCompletedTurns: value);
+  }
+
+  Future<void> setTranslateReasoning(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_translateReasoningKey, value);
+    state = state.copyWith(translateReasoning: value);
   }
 
   /// Takes effect at the next engine start (the instructions live in the

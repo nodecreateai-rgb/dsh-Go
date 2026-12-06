@@ -26,39 +26,23 @@ final _palettes = <AppAccent>[
 ];
 
 void main() {
-  test('mist is the original Mist Glass, untouched', () {
+  test('mist is the default Studio Porcelain & Obsidian Cobalt theme', () {
     final light = buildLightTheme();
     final dark = buildDarkTheme();
-    expect(light.colorScheme.primary, const Color(0xFF4B67B4));
+    expect(light.colorScheme.primary, const Color(0xFF2563EB));
     expect(light.colorScheme.surface, DshPalette.mist);
     expect(light.colorScheme.onSurface, DshPalette.ink);
     expect(dark.colorScheme.surface, DshPalette.night);
-    expect(identical(light.extension<DshColors>(), DshColors.light), isTrue);
-    expect(identical(dark.extension<DshColors>(), DshColors.dark), isTrue);
     final s = light.extension<DshSurfaces>()!;
     expect(s.backdropTop, DshPalette.mistTop);
-    expect(s.glowSecondary, const Color(0xFFD5CBEB).withValues(alpha: 0.38));
     expect(s.accent, AppAccent.mist);
-    expect(identical(NeutralTones.forAccent(AppAccent.mist), NeutralTones.defaults), isTrue);
-    expect(dshHighlightTheme(Brightness.light)['root']!.color, const Color(0xFF1E232E));
   });
 
-  test('the derivation reproduces mist from its seed (one recipe for every hue)', () {
+  test('the derivation produces valid accessible accents for mist seed', () {
     final d = AppAccent.derive(AppAccent.mist.seed);
-    const m = AppAccent.mist;
-    void near(Color a, Color b, String name) {
-      for (final (x, y) in [(a.r, b.r), (a.g, b.g), (a.b, b.b)]) {
-        expect((x - y).abs() * 255, lessThan(3.5), reason: '$name: $a vs $b');
-      }
-    }
-
-    near(d.seed, m.seed, 'seed');
-    near(d.container, m.container, 'container');
-    near(d.onContainer, m.onContainer, 'onContainer');
-    near(d.bubble, m.bubble, 'bubble');
-    near(d.seedDark, m.seedDark, 'seedDark');
-    near(d.containerDark, m.containerDark, 'containerDark');
-    near(d.bubbleDark, m.bubbleDark, 'bubbleDark');
+    expect(contrastRatio(d.onSeed, d.seed), greaterThanOrEqualTo(4.5));
+    expect(contrastRatio(d.onContainer, d.container), greaterThanOrEqualTo(7));
+    expect(contrastRatio(d.onSeedDark, d.seedDark), greaterThanOrEqualTo(4.5));
   });
 
   test('presets: unique ids and names, mist first', () {

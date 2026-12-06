@@ -15,6 +15,7 @@ import 'package:dsh_app/ui/shell/page_frame.dart';
 import 'package:dsh_app/ui/web/web_handle.dart';
 import 'package:dsh_app/ui/web/web_view_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -552,4 +553,53 @@ void main() {
     expect(chart.right, _phoneLandscape.size.width - _side);
     expect(chart.bottom, _phoneLandscape.size.height - 24);
   });
+
+  group('microphone permission (#2866)', () {
+    const voiceChannel = MethodChannel('dsh/voice');
+
+    testWidgets('DSH Web grants microphone request when OS voice permission is granted', (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        voiceChannel,
+        (call) async => call.method == 'requestPermission' ? 'granted' : null,
+      );
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+          voiceChannel,
+          null,
+        ),
+      );
+
+      await _pump(tester, _phonePortrait, dshWeb: true);
+      final handler = _platform.controller.permissionHandler;
+      expect(handler, isNotNull);
+
+      final micReq = _FakePermissionRequest({WebViewPermissionResourceType.microphone});
+      handler!(micReq);
+      await tester.pumpAndSettle();
+      expect(micReq.actions, ['grant']);
+
+      // Camera requests are always denied.
+      final camReq = _FakePermissionRequest({WebViewPermissionResourceType.camera});
+      handler(camReq);
+      await tester.pumpAndSettle();
+      expect(camReq.actions, ['deny']);
+    });
+
+    testWidgets('non-DSH Web pages do not register a microphone permission handler', (tester) async {
+      await _pump(tester, _phonePortrait, dshWeb: false);
+      expect(_platform.controller.permissionHandler, isNull);
+    });
+  });
+}
+
+class _FakePermissionRequest extends PlatformWebViewPermissionRequest {
+  _FakePermissionRequest(Set<WebViewPermissionResourceType> types) : super(types: types);
+
+  final actions = <String>[];
+
+  @override
+  Future<void> grant() async => actions.add('grant');
+
+  @override
+  Future<void> deny() async => actions.add('deny');
 }

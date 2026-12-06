@@ -184,6 +184,15 @@
   "shellMoveToFolder": "移到文件夹",
   "shellMoveOutOfFolder": "移出文件夹",
   "shellDeleteFolder": "删除文件夹",
+  "shellDeleteFolderConfirmTitle": "删除「{name}」？",
+  "@shellDeleteFolderConfirmTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shellDeleteFolderConfirmBody": "文件夹将被移除，里面的对话会保留在未分类列表中。",
   "shellDragToReorder": "拖动排序",
   "shellSelectChats": "选择对话",
   "shellSelectedCount": "已选 {count} 个",

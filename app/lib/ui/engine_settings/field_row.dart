@@ -28,12 +28,23 @@ class FieldBadge extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: dark ? Colors.white.withValues(alpha: 0.09) : scheme.onSurface.withValues(alpha: 0.06),
-        shape: Squircle.border(6),
+        color: scheme.primary.withValues(alpha: dark ? 0.16 : 0.09),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(6)),
+          side: BorderSide(color: scheme.primary.withValues(alpha: 0.20), width: 0.5),
+        ),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: padding, vertical: 1),
-        child: Text(text, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4)),
+        padding: const EdgeInsets.symmetric(horizontal: padding, vertical: 1.5),
+        child: Text(
+          text,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: scheme.primary,
+            height: 1.25,
+          ),
+        ),
       ),
     );
   }
@@ -80,8 +91,11 @@ class FieldHeading extends StatelessWidget {
         else
           titleText,
         if (subtitle case final sub? when sub.isNotEmpty) ...[
-          const SizedBox(height: 1),
-          Text(sub, style: theme.textTheme.bodySmall?.copyWith(color: subtitleColor ?? colors.textTertiary)),
+          const SizedBox(height: 1.5),
+          Text(
+            sub,
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: subtitleColor ?? colors.textTertiary),
+          ),
         ],
       ],
     );
@@ -237,6 +251,8 @@ class EngineFieldRow extends StatelessWidget {
                             textAlign: TextAlign.end,
                             style: AppType.tabular(
                               theme.textTheme.bodyMedium!.copyWith(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
                                 color: valueColor ?? (enabled ? scheme.onSurfaceVariant : colors.textTertiary),
                               ),
                             ),
@@ -250,10 +266,23 @@ class EngineFieldRow extends StatelessWidget {
               ),
               if (trailing case final trailing?) ...[
                 const SizedBox(width: 8),
-                SwitchTheme(
-                  data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                  child: trailing,
-                ),
+                if (trailing is Switch)
+                  SizedBox(
+                    height: 32,
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      alignment: Alignment.centerRight,
+                      child: SwitchTheme(
+                        data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        child: trailing,
+                      ),
+                    ),
+                  )
+                else
+                  SwitchTheme(
+                    data: SwitchTheme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    child: trailing,
+                  ),
               ],
               if (showChevron) ...[
                 const SizedBox(width: 4),
@@ -302,7 +331,7 @@ class DisclosureChevron extends StatelessWidget {
       alignment: inkCentre,
       duration: AppMotion.of(context, AppMotion.standard),
       curve: AppMotion.std,
-      child: ExcludeSemantics(child: Icon(AppIcons.disclosure, size: 20, color: DshColors.of(context).textTertiary)),
+      child: ExcludeSemantics(child: Icon(AppIcons.disclosure, size: 14.5, color: DshColors.of(context).textTertiary)),
     ),
   );
 }
@@ -312,14 +341,14 @@ class DisclosureChevron extends StatelessWidget {
 class ExternalGlyph extends StatelessWidget {
   const ExternalGlyph({super.key});
 
-  static const size = 18.0;
+  static const size = 14.0;
 
   /// arrow-square-out inks 32–224 of its 256 grid, scaled 1.1 by the font:
   /// 22.4–233.6.
   static const inkRight = 233.6 / 256;
 
-  /// Both boxes end at the same place; this lines the inks up.
-  static const _shift = OverviewChevron.nudge - 20 + 20 * DisclosureChevron.inkRight + size - size * inkRight;
+  /// Both boxes end at the same place; this lines the inks up with [OverviewChevron] (14.5dp).
+  static const _shift = OverviewChevron.nudge - 14.5 + 14.5 * DisclosureChevron.inkRight + size - size * inkRight;
 
   @override
   Widget build(BuildContext context) => Transform.translate(

@@ -2,6 +2,7 @@
 // guide (docs/design/pets.md §6.4, §8).
 
 import 'package:dsh_app/companion/companion_float.dart';
+import 'package:dsh_app/companion/companion_residency.dart';
 import 'package:dsh_app/pets/pet_prefs.dart';
 import 'package:dsh_app/ui/common/risk_notice.dart';
 import 'package:dsh_app/ui/pets/overlay_settings_tile.dart';
@@ -33,12 +34,28 @@ class _QuietFloatController extends CompanionFloatController {
   Future<void> retry() async => retries++;
 }
 
+class _FakeResidency extends CompanionResidency {
+  _FakeResidency(this.initial);
+  final CompanionAlwaysOnStatus initial;
+  final calls = <bool>[];
+
+  @override
+  CompanionAlwaysOnStatus build() => initial;
+
+  @override
+  Future<void> setEnabled(bool enabled) async {
+    calls.add(enabled);
+    state = CompanionAlwaysOnStatus(available: true, enabled: enabled);
+  }
+}
+
 Future<void> _pump(
   WidgetTester tester, {
   Brightness brightness = Brightness.light,
   double height = 520,
   String? companionProblem = 'companion_runtime_missing',
   _QuietFloatController? float,
+  _FakeResidency? residency,
 }) async {
   tester.view.devicePixelRatio = 2;
   tester.view.physicalSize = Size(390, height) * 2;
@@ -50,6 +67,7 @@ Future<void> _pump(
       overrides: [
         companionFloatAvailabilityProvider.overrideWith((ref) => Stream.value(companionProblem)),
         companionFloatProvider.overrideWith(() => float ?? _QuietFloatController()),
+        if (residency != null) companionResidencyProvider.overrideWith(() => residency),
       ],
     ),
   );
@@ -133,6 +151,20 @@ void main() {
     expect(_prefs(tester).overlayRenderer, PetOverlayRenderer.pixel);
     expect(find.text('点一下和她互动，连点两下打开对话。比像素宠物更耗电，熄屏和隐藏时会停下来'), findsNothing);
     expect(_framing, findsNothing);
+  });
+
+  testWidgets('switching to 像素宠物 clears active companion residency (#2952)', (tester) async {
+    FakeOverlayNative(permission: 'granted', enabled: true).install();
+    final residency = _FakeResidency(const CompanionAlwaysOnStatus(available: true, enabled: true));
+    await _pump(tester, companionProblem: null, residency: residency);
+    // Even with pixel pref stored, active residency is rendering Live2D so the tile reflects it.
+    expect(tester.widget<SettingsSegmentTile<PetOverlayRenderer>>(_renderer).selected, PetOverlayRenderer.companion);
+    await tester.tap(find.text('像素宠物'));
+    await settlePhone(tester);
+    await tester.pumpAndSettle();
+    expect(_prefs(tester).overlayRenderer, PetOverlayRenderer.pixel);
+    expect(residency.calls, [false]);
+    expect(tester.widget<SettingsSegmentTile<PetOverlayRenderer>>(_renderer).selected, PetOverlayRenderer.pixel);
   });
 
   testWidgets('iOS PiP does not offer the unimplemented WebView companion renderer', (tester) async {

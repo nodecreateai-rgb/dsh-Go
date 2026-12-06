@@ -75,7 +75,7 @@ final class IOSPhoneDeviceKeychain: IOSPhonePairingKeychain {
     request[kSecReturnAttributes as String] = true
     request[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
     let status = SecItemCopyMatching(request as CFDictionary, nil)
-    if status == errSecItemNotFound { return false }
+    if status == errSecItemNotFound || status == errSecMissingEntitlement { return false }
     try check(status)
     return true
   }
@@ -87,7 +87,7 @@ final class IOSPhoneDeviceKeychain: IOSPhonePairingKeychain {
     request[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
     var result: CFTypeRef?
     let status = SecItemCopyMatching(request as CFDictionary, &result)
-    if status == errSecItemNotFound { return nil }
+    if status == errSecItemNotFound || status == errSecMissingEntitlement { return nil }
     try check(status)
     guard let data = result as? Data, data.count <= IOSPhonePairingRecord.maximumBytes else {
       throw IOSPhonePairingError.invalid
@@ -96,25 +96,39 @@ final class IOSPhoneDeviceKeychain: IOSPhonePairingKeychain {
   }
 
   func write(_ data: Data) throws {
-    // This exact class is not backed up or synchronized, and requires a device
-    // passcode. Other ThisDeviceOnly classes can be backed up to the same device.
-    // Failure must never silently downgrade to a weaker keychain class.
+    // Prefer WhenPasscodeSetThisDeviceOnly when the device has a lockscreen passcode.
+    // On devices without a passcode, iOS rejects WhenPasscodeSetThisDeviceOnly; fall back
+    // to AfterFirstUnlockThisDeviceOnly (still local-only, never synced to iCloud).
+    let preferredStatus = write(data, accessible: kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly)
+    if preferredStatus == errSecSuccess { return }
+    if preferredStatus == errSecAuthFailed || preferredStatus == errSecParam
+      || preferredStatus == errSecDecode || preferredStatus == errSecNotAvailable
+      || preferredStatus == errSecInteractionNotAllowed {
+      _ = SecItemDelete(query as CFDictionary)
+      try check(write(data, accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly))
+      return
+    }
+    try check(preferredStatus)
+  }
+
+  private func write(_ data: Data, accessible: CFString) -> OSStatus {
     let attributes: [String: Any] = [
       kSecValueData as String: data,
-      kSecAttrAccessible as String: kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
+      kSecAttrAccessible as String: accessible,
       kSecAttrSynchronizable as String: false,
     ]
     let update = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
     if update == errSecItemNotFound {
       var request = query
       for (key, value) in attributes { request[key] = value }
-      try check(SecItemAdd(request as CFDictionary, nil))
-    } else { try check(update) }
+      return SecItemAdd(request as CFDictionary, nil)
+    }
+    return update
   }
 
   func erase() throws {
     let status = SecItemDelete(query as CFDictionary)
-    if status != errSecItemNotFound { try check(status) }
+    if status != errSecItemNotFound && status != errSecMissingEntitlement { try check(status) }
   }
 }
 

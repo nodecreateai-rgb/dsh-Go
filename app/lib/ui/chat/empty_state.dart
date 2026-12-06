@@ -98,7 +98,6 @@ List<String> defaultTips() => [
   appL10n.viewTipShareSelect,
   appL10n.viewTipChartDrag,
   appL10n.viewTipCopyPath,
-  appL10n.viewTipCompanion,
   appL10n.viewTipAnswerInline,
   appL10n.viewTipWallpaper,
 ];
@@ -206,19 +205,16 @@ class ChatEmptyState extends StatelessWidget {
   static const maxWidth = AppSpace.floatingWidth;
 
   /// Subtitle → the pill or chip under it.
-  static const slotGap = 12.0;
+  static const slotGap = 10.0;
 
   /// The workspace chip → the options row.
-  static const optionsGap = 8.0;
+  static const optionsGap = 6.0;
 
   /// The pill or chips → the suggestions.
-  static const suggestionsGap = 28.0;
+  static const suggestionsGap = 20.0;
 
   /// The suggestions → the tip line.
-  static const tipGap = 6.0;
-
-  /// The editorial layout's left line, from the column's edge.
-  static const _editorialInset = SuggestionCardMetrics.padH;
+  static const tipGap = 8.0;
 
   static Widget _startAligned(Widget? current, List<Widget> previous) =>
       Stack(alignment: AlignmentDirectional.centerStart, children: [...previous, ?current]);
@@ -230,23 +226,29 @@ class ChatEmptyState extends StatelessWidget {
     final dsh = DshColors.of(context);
     final themeStyle = DshThemeStyle.of(context);
     final emptySpec = themeStyle.emptyState;
-    final editorial = emptySpec.layout == ThemeEmptyLayout.editorial;
+    // Serene centered studio minimalism by default; packs may opt into editorial.
+    final editorial = themeStyle.pack != null && emptySpec.layout == ThemeEmptyLayout.editorial;
     final compact = emptySpec.layout == ThemeEmptyLayout.compact;
     final textAlign = editorial ? TextAlign.start : TextAlign.center;
     final blockAlign = editorial ? Alignment.centerLeft : Alignment.center;
     final baseGreeting = (compact ? theme.textTheme.headlineMedium! : theme.textTheme.displaySmall!).copyWith(
+      fontSize: compact ? 23 : 27,
       color: theme.colorScheme.onSurface,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.65,
+      height: 1.2,
     );
     final greetingStyle = emptySpec.useReadingFontForGreeting
         ? themeStyle.readingTextStyle(baseGreeting).copyWith(
-            fontSize: (compact ? 24 : 32) * themeStyle.typography.headingScale,
+            fontSize: (compact ? 23 : 29) * themeStyle.typography.headingScale,
           )
         : baseGreeting;
     final effectiveSlotGap = compact ? 10.0 : slotGap;
     final effectiveOptionsGap = compact ? 8.0 : optionsGap;
-    final effectiveSuggestionsGap = compact ? 14.0 : suggestionsGap;
+    final effectiveSuggestionsGap = compact ? 14.0 : 18.0;
     final retry = connected ? null : onReconnect;
     final idle = connected || retry != null ? null : this.idle;
+    final showSubtitle = !connected || (themeStyle.pack != null && emptySpec.showConnectedSubtitle);
     final subtitle = connected
         ? themeStyle.localized(emptySpec.subtitle) ?? l10n.viewEmptySubtitle
         : retry != null
@@ -266,7 +268,7 @@ class ChatEmptyState extends StatelessWidget {
     // carries on that side.
     Widget onLine(Widget child, {double hang = 0}) => editorial
         ? Padding(
-            padding: EdgeInsets.only(left: _editorialInset - hang, right: _editorialInset),
+            padding: EdgeInsets.only(left: math.max(0, 4 - hang), right: 4),
             child: child,
           )
         : child;
@@ -340,8 +342,8 @@ class ChatEmptyState extends StatelessWidget {
                   ),
                 ),
               ),
-              if (emptySpec.showConnectedSubtitle || !connected) ...[
-                const SizedBox(height: 4),
+              if (showSubtitle) ...[
+                const SizedBox(height: 6),
                 enter(
                   onLine(
                     AnimatedSwitcher(
@@ -352,7 +354,7 @@ class ChatEmptyState extends StatelessWidget {
                         subtitle,
                         key: ValueKey(subtitle),
                         textAlign: textAlign,
-                        style: theme.textTheme.bodyLarge?.copyWith(color: dsh.textTertiary),
+                        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13, color: dsh.textTertiary),
                       ),
                     ),
                   ),
@@ -428,14 +430,41 @@ class ChatEmptyState extends StatelessWidget {
     TextStyle glyphStyle(double size, Color color) =>
         theme.textTheme.displaySmall!.copyWith(fontSize: size * scale, height: 1.1, color: color);
     return switch (emptySpec.heroStyle) {
-      ThemeHeroStyle.whale => WhaleTail(
-        still: true,
-        height: (compact ? 30 : 40) * scale,
-        // Under a pack the tail takes the pack's colour; lifted on dark, where 0.4 sinks into the page.
-        color: themeStyle.pack == null
-            ? whaleColorFor(theme.brightness).withValues(alpha: 0.4)
-            : scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.6 : 0.45),
-      ),
+      ThemeHeroStyle.whale => themeStyle.pack == null
+          ? DecoratedBox(
+              decoration: ShapeDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: theme.brightness == Brightness.dark
+                      ? [const Color(0xFF1F2535), const Color(0xFF131722)]
+                      : [const Color(0xFF1E2436), const Color(0xFF10131C)],
+                ),
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(13)),
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: theme.brightness == Brightness.dark ? 0.14 : 0.10),
+                    width: 0.6,
+                  ),
+                ),
+                shadows: [
+                  BoxShadow(
+                    color: scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.22 : 0.16),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: const SizedBox.square(
+                dimension: 40,
+                child: Center(child: WhaleTail(still: true, height: 19, color: Colors.white)),
+              ),
+            )
+          : WhaleTail(
+              still: true,
+              height: (compact ? 30 : 40) * scale,
+              color: scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.6 : 0.45),
+            ),
       ThemeHeroStyle.glyph when glyph != null => Text(glyph, style: glyphStyle(compact ? 32 : 40, scheme.primary)),
       ThemeHeroStyle.seal when glyph != null => Transform.rotate(
         angle: -4 * math.pi / 180,
@@ -496,12 +525,7 @@ class ChatEmptyState extends StatelessWidget {
         FadeSlideIn(
           index: order + suggestions.length,
           // The tip's bulb sits 10 inside its tap area.
-          child: editorial
-              ? Padding(
-                  padding: const EdgeInsets.only(left: _editorialInset - 10),
-                  child: TipLine(tips: tipList, start: tipStart),
-                )
-              : TipLine(tips: tipList, start: tipStart),
+          child: editorial ? TipLine(tips: tipList, start: tipStart) : TipLine(tips: tipList, start: tipStart),
         ),
       ],
     ],

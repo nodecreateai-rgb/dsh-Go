@@ -35,24 +35,104 @@ class AboutPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final version = installedVersionLabel(ref);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return AppPage.list(
       title: l10n.hubAbout,
       children: [
+        // Studio Brand Hero Card at top of About page.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+              shadows: [
+                BoxShadow(
+                  color: scheme.shadow.withValues(alpha: dark ? 0.20 : 0.03),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: GlassSurface(
+              tier: GlassTier.card,
+              borderRadius: const BorderRadius.all(Radius.circular(15)),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Row(
+                children: [
+                  const BrandMark(size: 46, tile: true),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              AppInfo.name,
+                              style: theme.textTheme.titleMedium?.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(width: 8),
+                            DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: scheme.primary.withValues(alpha: dark ? 0.16 : 0.09),
+                                shape: StadiumBorder(
+                                  side: BorderSide(color: scheme.primary.withValues(alpha: 0.20), width: 0.5),
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                child: Text(
+                                  'v${ref.watch(appUpdateProvider.select((s) => s.current.name))}',
+                                  style: AppType.tabular(
+                                    theme.textTheme.labelSmall!.copyWith(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          AppInfo.slogan,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: colors.textTertiary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         SettingsSection(
           children: [
             SettingsTile(
+              icon: AppIcons.info,
+              tinted: false,
               spot: Spots.version,
               value: Text(version, style: AppType.tabular(theme.textTheme.bodyMedium!)),
             ),
             const AppUpdateTiles(),
             SettingsTile(
               key: const ValueKey('settings-star'),
+              icon: AppIcons.starProject,
+              tinted: false,
               spot: Spots.star,
               onTap: () => unawaited(
                 openStarProject(ProviderScope.containerOf(context, listen: false), ScaffoldMessenger.maybeOf(context)),
               ),
             ),
             SettingsTile(
+              icon: AppIcons.document,
+              tinted: false,
               spot: Spots.licenses,
               onTap: () => showLicensePage(
                 context: context,
@@ -67,7 +147,7 @@ class AboutPage extends ConsumerWidget {
         SettingsSection(
           title: l10n.hubAboutAuthor,
           children: [
-            const SettingsTile(title: AppInfo.author),
+            const SettingsTile(icon: AppIcons.profile, tinted: false, title: AppInfo.author),
             _authorLink(
               context,
               ref,
@@ -88,23 +168,11 @@ class AboutPage extends ConsumerWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-          child: Column(
-            children: [
-              BrandMark(size: 18, color: colors.textDisabled),
-              const SizedBox(height: 10),
-              Text(
-                AppInfo.slogan,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall?.copyWith(color: colors.textTertiary),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                AppInfo.disclaimer,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall?.copyWith(color: colors.textTertiary),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
+          child: Text(
+            AppInfo.disclaimer,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelSmall?.copyWith(fontSize: 11, color: colors.textTertiary, height: 1.5),
           ),
         ),
       ],
@@ -116,9 +184,11 @@ class AboutPage extends ConsumerWidget {
         link: true,
         child: SettingsTile(
           key: ValueKey(key),
+          icon: AppIcons.link,
+          tinted: false,
           title: title,
           subtitle: handle,
-          trailing: Icon(AppIcons.openExternal, size: 18, color: DshColors.of(context).textTertiary),
+          trailing: Icon(AppIcons.openExternal, size: 15, color: DshColors.of(context).textTertiary),
           onTap: () => unawaited(_openAuthorLink(context, ref, Uri.parse(url))),
         ),
       );

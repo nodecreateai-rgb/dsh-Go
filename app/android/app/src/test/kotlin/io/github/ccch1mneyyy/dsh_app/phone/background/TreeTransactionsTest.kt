@@ -44,4 +44,31 @@ class TreeTransactionsTest {
         assertEquals(listOf(client, client), attempted)
     }
 
+    @Test fun sameOwnerReadRetriesPendingCleanupAndRecovers() {
+        val owner = Any(); val other = Any()
+        var closeCalls = 0
+        var allowClose = false
+        val gate = TreeTransactions<String> {
+            closeCalls++
+            if (!allowClose) throw IllegalStateException("transient disconnect failure")
+            true
+        }
+        try { gate.read(owner, { "first" }) { "ok" }; fail() }
+        catch (_: TreeTransactions.CleanupPending) { }
+        assertFalse(gate.ready())
+        assertEquals(1, closeCalls)
+
+        // Different owner still cannot take over or close owner's pending connection.
+        try { gate.read(other, { "other" }) { "nope" }; fail() }
+        catch (_: TreeTransactions.CleanupPending) { }
+        assertEquals(1, closeCalls)
+
+        // Same owner retries cleanup on the next read and recovers once close succeeds.
+        allowClose = true
+        val value = gate.read(owner, { "second" }) { "recovered:$it" }
+        assertEquals("recovered:second", value)
+        assertTrue(gate.ready())
+        assertEquals(3, closeCalls)
+    }
+
 }

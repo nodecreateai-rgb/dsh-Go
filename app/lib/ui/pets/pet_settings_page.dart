@@ -30,10 +30,11 @@ import 'pet_picker.dart';
 /// 设置 › 宠物: the chosen pet (or 不显示) on the right; opens
 /// [PetSettingsPage].
 class PetEntryTile extends ConsumerWidget {
-  const PetEntryTile({super.key, this.tint = 0});
+  const PetEntryTile({super.key, this.tint = 0, this.tinted = true});
 
   /// The hub group's hue.
   final int tint;
+  final bool tinted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,6 +44,7 @@ class PetEntryTile extends ConsumerWidget {
     return SettingsTile(
       icon: AppIcons.pet,
       tint: tint,
+      tinted: tinted,
       spot: SettingsIndex.entry(SettingsPageId.pets),
       value: Text(name),
       onTap: () => PetSettingsPage.open(context),

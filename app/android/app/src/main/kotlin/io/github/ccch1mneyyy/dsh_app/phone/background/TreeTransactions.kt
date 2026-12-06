@@ -9,21 +9,27 @@ internal class TreeTransactions<C : Any>(private val close: (C) -> Boolean) {
     private val lock = ReentrantLock()
     private var pending: Pair<Any, C>? = null
 
+    private fun tryClose(connection: C): Boolean = runCatching { close(connection) }.getOrDefault(false)
+
     fun ready(): Boolean = lock.withLock { pending == null }
     fun closeOwned(scope: Any): Boolean = lock.withLock {
         val old = pending ?: return true
         if (old.first !== scope) return true
-        if (!close(old.second)) return false
+        if (!tryClose(old.second)) return false
         pending = null
         true
     }
     fun <T> read(scope: Any, create: () -> C, body: (C) -> T): T = lock.withLock {
-        if (pending != null) throw CleanupPending()
+        val old = pending
+        if (old != null) {
+            if (old.first !== scope || !tryClose(old.second)) throw CleanupPending()
+            pending = null
+        }
         val connection = create()
         pending = scope to connection
         try { body(connection) }
         finally {
-            if (close(connection)) pending = null
+            if (tryClose(connection)) pending = null
             else throw CleanupPending()
         }
     }

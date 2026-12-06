@@ -357,13 +357,12 @@ final class IOSPhoneCoreActions {
     let reply = try await send(["op": "apps"], execution, current: current)
     guard reply.metadata.kind == "apps", let data = reply.bytes, data.count <= 1024 * 1024,
       let value = try? JSONDecoder().decode([String: [[String: String]]].self, from: data),
-      let apps = value["apps"], apps.count <= 4096,
-      apps.allSatisfy({ item in
-        guard let name = item["name"], !name.isEmpty, name.utf8.count <= 512,
-          let id = item["id"], id.utf8.count <= 255 else { return false }
-        return PhoneRunnerAppCatalog.bundleID(for: id) == id
-      }) else { throw IOSPhoneCoreFailure(code: "ERR_PHONE_CORE_PROTOCOL") }
-    return apps
+      let raw = value["apps"], raw.count <= 4096 else { throw IOSPhoneCoreFailure(code: "ERR_PHONE_CORE_PROTOCOL") }
+    return raw.filter { item in
+      guard let name = item["name"], !name.isEmpty, name.utf8.count <= 512,
+        let id = item["id"], id.utf8.count <= 255 else { return false }
+      return PhoneRunnerAppCatalog.bundleID(for: id) == id
+    }
   }
 
   private func observe(_ reply: IOSPhoneCoreReply, _ execution: Execution, image: Bool, detail: Bool,

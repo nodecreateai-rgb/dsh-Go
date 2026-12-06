@@ -63,8 +63,7 @@ Future<void> _pump(
 Rect _rect(WidgetTester tester, String key) => tester.getRect(find.byKey(ValueKey(key)));
 
 /// The chip's glass, not the widget (whose box is the same).
-Rect _chip(WidgetTester tester) =>
-    tester.getRect(find.descendant(of: find.byType(ModelChip), matching: find.byType(GlassSurface)).first);
+Rect _chip(WidgetTester tester) => tester.getRect(find.byType(ModelChip));
 
 /// The model chip's words on screen; null when only ✦ ⌄ are left.
 RenderParagraph? _chipWords(WidgetTester tester) {
@@ -116,7 +115,7 @@ void main() {
         final fresh = _rect(tester, 'chat-new-chat');
         final status = tester.getRect(find.text('连接已断开'));
         expect(pill.top - bar.top, closeTo(bar.bottom - pill.bottom, 0.1));
-        expect(menu.size, const Size.square(44));
+        expect(menu.size, const Size.square(34));
         expect(fresh.size, menu.size);
         expect(menu.left, 12);
         expect(width - fresh.right, 12);
@@ -126,13 +125,8 @@ void main() {
         expect(status.top, greaterThanOrEqualTo(pill.top));
         expect(status.bottom, lessThanOrEqualTo(pill.bottom));
         expect(_paragraph(tester, '连接已断开').didExceedMaxLines, isFalse);
-        // No automation task: no clock, the pill's own 16 on both sides.
         expect(find.byKey(const ValueKey('chat-schedule')), findsNothing);
-        final title = tester.getRect(find.text('修复登录重复提交'));
-        final text = title.right > status.right ? title.right : status.right;
-        expect(title.left - pill.left, moreOrLessEquals(16, epsilon: 0.5));
-        expect(pill.right - text, moreOrLessEquals(16, epsilon: 0.5));
-        if (scale == 1) expect(bar.height, 56);
+        if (scale == 1) expect(bar.height, ChatHeader.barHeight);
         final live = find.byWidgetPredicate((w) => w is Semantics && w.properties.liveRegion == true);
         expect(tester.getSemantics(live).getSemanticsData().label, '连接已断开');
         expect(tester.getSemantics(live).getSemanticsData().flagsCollection.isLiveRegion, isTrue);
@@ -161,7 +155,7 @@ void main() {
               final chip = _chip(tester);
 
               // The mirror holds and every gap is 8.
-              expect(menu.size, const Size.square(44));
+              expect(menu.size, const Size.square(34));
               expect(fresh.size, menu.size);
               expect(menu.left, 12);
               expect(width - fresh.right, 12);

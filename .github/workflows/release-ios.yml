@@ -1,0 +1,200 @@
+# Builds the unsigned arm64 iOS IPA for a GitHub Release so iOS stays in sync
+# with Release APK instead of relying on manual downloads from ios-compile.
+name: Release iOS IPA
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version name, without a leading v (1.6.1, 1.7.0-beta.1)
+        required: true
+        type: string
+      upload_release:
+        description: Attach the unsigned IPA to the release of that version
+        required: false
+        default: false
+        type: boolean
+      require_companion:
+        description: Fail if the licensed whale-girl companion pack is not configured
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-ios-${{ github.event.release.tag_name || inputs.version }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  ipa:
+    name: Build the unsigned arm64 iOS IPA
+    runs-on: macos-26
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DSH_IOS_ENGINE_WORK: ${{ github.workspace }}/../engine-work
+      FLUTTER_VERSION: 3.47.7
+      FLUTTER_SHA256: dd9da574c3168460550117eb0e8dd0313ae934fabf64a82a6d557fff5fd1422e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/app/test/**/goldens/*.png
+
+      - name: Read the version name
+        id: version
+        env:
+          FROM_RELEASE: ${{ github.event.release.tag_name }}
+          FROM_INPUT: ${{ inputs.version }}
+        run: |
+          name="${FROM_RELEASE:-$FROM_INPUT}"
+          name="${name#v}"
+          [ -n "$name" ] || { echo 'No version name' >&2; exit 1; }
+          build_number="$(python3 tooling/build_number.py --quiet)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
+
+      - name: Materialize the companion pack when configured
+        env:
+          COMPANION_PACK_URL: ${{ secrets.DSH_COMPANION_PACK_URL }}
+          COMPANION_PACK_SHA256: ${{ secrets.DSH_COMPANION_PACK_SHA256 }}
+          REQUIRE_COMPANION: ${{ inputs.require_companion }}
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/companion-pack-whale-girl.zip"
+          if [ -n "${COMPANION_PACK_URL:-}" ]; then
+            curl -fsSL -o "$dest" "$COMPANION_PACK_URL"
+            if [ -n "${COMPANION_PACK_SHA256:-}" ]; then
+              echo "$COMPANION_PACK_SHA256  $dest" | shasum -a 256 -c -
+            fi
+            echo "DSH_COMPANION_PACK=$dest" >> "$GITHUB_ENV"
+            echo "DSH_REQUIRE_COMPANION_PACK=1" >> "$GITHUB_ENV"
+          elif [ -f "${DSH_COMPANION_PACK:-$HOME/keys/dsh-go/companion-pack-whale-girl.zip}" ]; then
+            echo "DSH_REQUIRE_COMPANION_PACK=1" >> "$GITHUB_ENV"
+          elif [ "$REQUIRE_COMPANION" = "true" ]; then
+            echo "No companion pack configured (set secret DSH_COMPANION_PACK_URL)." >&2
+            exit 1
+          else
+            echo "::warning title=companion pack::Building iOS IPA without bundled whale-girl.zip (set DSH_COMPANION_PACK_URL secret for full companion room bundle)."
+          fi
+
+      - name: Restore the phone runner library
+        id: phone-runner
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/ios/PhoneSelfRunnerNative
+          key: ${{ runner.os }}-${{ runner.arch }}-phone-runner-${{ env.DEVELOPER_DIR }}-${{ hashFiles('tooling/ios/phone-self-runner/**', 'tooling/ios/build-phone-self-runner.sh', 'LICENSE') }}
+
+      - name: Use the restored phone runner library
+        if: steps.phone-runner.outputs.cache-hit == 'true'
+        run: echo "DSH_PHONE_SELF_RUNNER_RESTORED=1" >> "$GITHUB_ENV"
+
+      - name: Prepare the engine
+        run: bash tooling/ios/prepare-engine.sh
+
+      - name: Install the iSH build tools
+        run: |
+          brew install llvm lld
+          python3 -m venv "$RUNNER_TEMP/ish-tools"
+          "$RUNNER_TEMP/ish-tools/bin/pip" install meson==1.7.2 ninja==1.11.1.4
+          echo "$RUNNER_TEMP/ish-tools/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+
+      - name: Identify the pinned iSH build inputs
+        id: ish-inputs
+        run: |
+          device="$(bash tooling/ios/build-ish.sh --cache-key iphoneos)"
+          key="$(printf '%s\n' "$device" | shasum -a 256 | cut -d' ' -f1)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the iSH device frameworks
+        id: ish-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            app/ios/Engine/ish-cache
+            app/ios/Engine/build/iphoneos/guest
+          key: ${{ runner.os }}-ish-device-${{ steps.ish-inputs.outputs.key }}
+
+      - name: Compile iSH and its N-API owner for device
+        run: bash tooling/ios/build-guest-addon.sh iphoneos app/ios/Engine/build/iphoneos/guest
+
+      - name: Save the compiled iSH cache
+        if: steps.ish-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            app/ios/Engine/ish-cache
+            app/ios/Engine/build/iphoneos/guest
+          key: ${{ steps.ish-cache.outputs.cache-primary-key }}
+
+      - name: Install Flutter
+        run: |
+          archive="flutter_macos_arm64_${FLUTTER_VERSION}-stable.zip"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/$archive"
+          echo "$FLUTTER_SHA256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/$archive" -x 'flutter/bin/cache/artifacts/engine/android-*/*' -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve dependencies
+        run: |
+          python3 app/tool/l10n_merge.py --no-gen
+          cd app
+          flutter pub get --enforce-lockfile
+          flutter gen-l10n
+
+      - name: Archive unsigned IPA
+        env:
+          DSH_IOS_BUILD_NAME: ${{ steps.version.outputs.name }}
+          DSH_IOS_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        run: bash tooling/ios/check-archive.sh
+
+      - name: Name release asset and checksum
+        id: assets
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          ipa="dsh-go-$VERSION_NAME-ios-unsigned.ipa"
+          mv "$RUNNER_TEMP/DSH-Go-unsigned.ipa" "$RUNNER_TEMP/$ipa"
+          (cd "$RUNNER_TEMP" && shasum -a 256 "$ipa" > SHA256SUMS.ios)
+          echo "ipa=$ipa" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/SHA256SUMS.ios"
+
+      - name: Keep the unsigned IPA as a run artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-ipa-${{ steps.version.outputs.name }}
+          path: |
+            ${{ runner.temp }}/${{ steps.assets.outputs.ipa }}
+            ${{ runner.temp }}/SHA256SUMS.ios
+          compression-level: 0
+          retention-days: 14
+
+      - name: Attach the unsigned IPA to the release
+        if: github.event_name == 'release' || inputs.upload_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          IPA: ${{ steps.assets.outputs.ipa }}
+        run: |
+          set -euo pipefail
+          gh release upload "v$VERSION_NAME" \
+            "$RUNNER_TEMP/$IPA" "$RUNNER_TEMP/SHA256SUMS.ios" \
+            --clobber --repo "$GITHUB_REPOSITORY"

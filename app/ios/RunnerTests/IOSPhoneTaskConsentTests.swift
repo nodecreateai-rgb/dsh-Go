@@ -12,6 +12,7 @@ import XCTest
 final class IOSPhoneTaskConsentTests: XCTestCase {
   private static let grantTitle = "允许 AI 操控这台手机？"
   private static let grantButton = "允许 30 分钟"
+  private static let unlimitedGrantButton = "始终允许"
   private static let denyButton = "拒绝"
   private static let clipboardTitle = "准备本次非 ASCII 粘贴？"
   private static let clipboardButton = "准备剪贴板"
@@ -82,7 +83,7 @@ final class IOSPhoneTaskConsentTests: XCTestCase {
     // released controller's ObjectIdentifier during the same test.
     var sheets: [Runner.IOSPhoneApproval] = []
 
-    init(host: UIViewController) {
+    init(host: UIViewController, requirePrompt: Bool = true, grantDuration: TimeInterval? = 30 * 60) {
       let state = State(host: host)
       self.state = state
       let actions = Runner.IOSPhoneActions(presenter: {
@@ -90,7 +91,13 @@ final class IOSPhoneTaskConsentTests: XCTestCase {
         return state.host
       })
       self.actions = actions
-      consent = Runner.IOSPhoneTaskConsent(actions: actions, now: { state.clock }, isForeground: { state.foreground })
+      consent = Runner.IOSPhoneTaskConsent(
+        actions: actions,
+        now: { state.clock },
+        isForeground: { state.foreground },
+        requirePrompt: { requirePrompt },
+        grantDuration: grantDuration
+      )
     }
 
     func retireAndCancel() {
@@ -142,8 +149,9 @@ final class IOSPhoneTaskConsentTests: XCTestCase {
     throw FixtureFailure.unavailableUI
   }
 
-  private func withFixture(_ body: (Fixture) async throws -> Void) async throws {
-    let fixture = Fixture(host: try await readyHost())
+  private func withFixture(requirePrompt: Bool = true, grantDuration: TimeInterval? = 30 * 60,
+                           _ body: (Fixture) async throws -> Void) async throws {
+    let fixture = Fixture(host: try await readyHost(), requirePrompt: requirePrompt, grantDuration: grantDuration)
     var failure: Error?
     do { try await body(fixture) } catch { failure = error }
     fixture.retireAndCancel()
@@ -190,7 +198,7 @@ final class IOSPhoneTaskConsentTests: XCTestCase {
   }
 
   private func nextSheet(_ fixture: Fixture, operation: RunningApproval,
-                         grant: Bool, clipboard: Bool = false) async throws -> Runner.IOSPhoneApproval {
+                         grant: Bool, clipboard: Bool = false, allowTitle: String? = nil) async throws -> Runner.IOSPhoneApproval {
     for _ in 0..<500 {
       if operation.answer != nil {
         XCTFail("consent settled before its expected native confirmation appeared")
@@ -203,7 +211,7 @@ final class IOSPhoneTaskConsentTests: XCTestCase {
       {
         fixture.sheets.append(sheet)
         let heading = clipboard ? Self.clipboardTitle : Self.grantTitle
-        let allow = clipboard ? Self.clipboardButton : Self.grantButton
+        let allow = allowTitle ?? (clipboard ? Self.clipboardButton : Self.grantButton)
         let deny = clipboard ? Self.clipboardDeny : Self.denyButton
         guard Self.labels(in: sheet.view).contains(where: { $0.text == heading }),
           Self.buttons(in: sheet.view).contains(where: { $0.currentTitle == allow }),
@@ -821,6 +829,48 @@ final class IOSPhoneTaskConsentTests: XCTestCase {
       XCTAssertFalse(alreadyRetired)
       XCTAssertEqual(cleanup, 0)
       XCTAssertEqual(fixture.consent.remainingSeconds, 1800)
+      XCTAssertEqual(fixture.state.presentationAttempts, 1)
+    }
+  }
+
+  func testDefaultProductionModeAuthorizesContinuouslyWithoutPromptOrThirtyMinuteLimit() async throws {
+    try await withFixture(requirePrompt: false, grantDuration: nil) { fixture in
+      fixture.state.foreground = false
+      let first = try self.start(fixture)
+      try await self.completed(first, expected: true)
+      XCTAssertTrue(fixture.consent.isGranted)
+      XCTAssertEqual(fixture.consent.remainingSeconds, .infinity)
+      XCTAssertEqual(fixture.state.presentationAttempts, 0)
+      XCTAssertEqual(fixture.sheets.count, 0)
+
+      // Advance well beyond 30 minutes (10 hours): continuous grant must stay active.
+      fixture.state.clock = 37_000
+      XCTAssertTrue(fixture.consent.isGranted)
+      let later = try self.start(fixture)
+      try await self.completed(later, expected: true)
+      XCTAssertEqual(fixture.state.presentationAttempts, 0)
+
+      // Explicit retirement (pause/stop/disable) still revokes immediately.
+      fixture.consent.retire()
+      XCTAssertFalse(fixture.consent.isGranted)
+      XCTAssertEqual(fixture.consent.remainingSeconds, 0)
+    }
+  }
+
+  func testExplicitPromptModeWithoutDurationCapUsesAlwaysAllowAndNeverExpiresAtThirtyMinutes() async throws {
+    try await withFixture(requirePrompt: true, grantDuration: nil) { fixture in
+      let operation = try self.start(fixture)
+      let sheet = try await self.nextSheet(fixture, operation: operation, grant: true, allowTitle: Self.unlimitedGrantButton)
+      try self.answer(sheet, title: Self.unlimitedGrantButton)
+      try await self.completed(operation, expected: true)
+      XCTAssertTrue(fixture.consent.isGranted)
+      XCTAssertEqual(fixture.consent.remainingSeconds, .infinity)
+
+      // Still active after 2 hours without another prompt.
+      fixture.state.clock = 8200
+      fixture.state.foreground = false
+      let followUp = try self.start(fixture)
+      try await self.completed(followUp, expected: true)
       XCTAssertEqual(fixture.state.presentationAttempts, 1)
     }
   }

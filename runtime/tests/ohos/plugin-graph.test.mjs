@@ -162,6 +162,35 @@ test('ordinary dependency may privately differ from a same-name host dependency'
   assert.deepEqual(graph.nodes[0].dependencies.semver, { type: 'package', id: 'semver@6.3.1' });
 });
 
+test('web-client plugins omit React and dsh-client-* web runtime peers without failing', async () => {
+  const { client } = fixture({
+    'dsh-connect-web': {
+      '1.0.0': pkg('dsh-connect-web', '1.0.0', {
+        dsh: { client: { platform: 'web' } },
+        peerDependencies: {
+          react: '^19.0.0',
+          'react-dom': '^19.0.0',
+          'react/jsx-runtime': '*',
+          '@deepseek-ai/dsh-client-ui-primitives': '^0.2.0',
+        },
+      }),
+    },
+    'dsh-connect-bad-peer': {
+      '1.0.0': pkg('dsh-connect-bad-peer', '1.0.0', {
+        dsh: { client: { platform: 'web' } },
+        peerDependencies: { 'unknown-pkg': '^1.0.0' },
+      }),
+    },
+  });
+  const graph = await resolveGraph({ spec: 'dsh-connect-web', registryClient: client });
+  assert.equal(graph.nodes.length, 1);
+  assert.equal(graph.nodes[0].omitted.react, 'web runtime peer');
+  assert.equal(graph.nodes[0].omitted['react-dom'], 'web runtime peer');
+  assert.equal(graph.nodes[0].omitted['react/jsx-runtime'], 'web runtime peer');
+  assert.equal(graph.nodes[0].omitted['@deepseek-ai/dsh-client-ui-primitives'], 'web runtime peer');
+  await assert.rejects(resolveGraph({ spec: 'dsh-connect-bad-peer', registryClient: client }), /peer.*unknown-pkg/);
+});
+
 for (const scenario of ['disconnect', 'body-timeout', 'caller-abort', 'total-timeout', 'invalid-json']) {
   test(`real HTTP registry body ${scenario} preserves retry or cancellation classification`, async t => {
     const { createHttpDispatcher } = await import('../../ohos/net/dispatcher.mjs');

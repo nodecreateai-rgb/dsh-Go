@@ -523,10 +523,10 @@ final _pages = <SettingsPageMeta>[
   SettingsPageMeta(
     SettingsPageId.pets,
     title: (l) => l.botsPets,
-    group: _look,
+    parent: SettingsPageId.appearance,
     keywords: (l) => l.searchKwPets,
     ohosKeywords: (l) => l.harmonyKwPets,
-    freq: Freq.medium,
+    freq: Freq.low,
     links: const ['pets'],
   ),
   // 通用
@@ -966,6 +966,12 @@ abstract final class Spots {
     title: (l) => l.hubHardwareEnterSends,
     keywords: (l) => l.hubHardwareEnterSendsHint,
   );
+  static final translateReasoning = SettingSpot(
+    'translate-reasoning',
+    page: SettingsPageId.interface,
+    title: (l) => l.hubTranslateReasoning,
+    keywords: (l) => l.hubTranslateReasoningHint,
+  );
   static final chatSuggestions = SettingSpot(
     'chat-suggestions',
     page: SettingsPageId.interface,
@@ -1322,6 +1328,7 @@ final _rows = <SettingSpot>[
   Spots.petMake,
   Spots.workshop,
   Spots.uiMode,
+  Spots.translateReasoning,
   Spots.hardwareEnterSends,
   Spots.chatSuggestions,
   Spots.feelHaptics,

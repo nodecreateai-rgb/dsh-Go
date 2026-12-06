@@ -15,7 +15,6 @@ import '../../state/sessions_state.dart';
 import '../common/app_sheet.dart' show groupTitleStyle;
 import '../common/feature_tile.dart';
 import '../common/list_page_row.dart';
-import '../common/overview_card.dart';
 import '../common/tile_grid.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
@@ -76,13 +75,14 @@ class AllFeaturesPage extends ConsumerWidget {
       subtitle: Text(l10n.catalogAllFeaturesSubtitle),
       children: [
         _ConversationCard(sessionId: sessionId, title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : null),
-        for (final section in all) ...[
+        for (final (sectionIdx, section) in all.indexed) ...[
           FeatureGroupLabel(section.title),
           TileGrid(
             children: [
-              for (final item in section.items)
+              for (final (itemIdx, item) in section.items.indexed)
                 FeatureTileFor(
                   item: item,
+                  tint: (sectionIdx * 3 + itemIdx) % 7,
                   enabled: !item.needsSession || sessionId != null,
                   onOpen: () => open(item),
                   onOpenWeb: item.hasNative && item.web != null ? () => openWeb(item) : null,
@@ -137,8 +137,11 @@ class FeatureGroupLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-      child: Semantics(header: true, child: Text(text, style: groupTitleStyle(context))),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: groupTitleStyle(context)?.copyWith(fontSize: 12, letterSpacing: 0.2)),
+      ),
     );
   }
 }
@@ -173,10 +176,7 @@ class FeatureTileFor extends ConsumerWidget {
     final unread = item.id == 'ds-bot' ? ref.watch(dsBotInboxProvider.select((inbox) => inbox.total)) : 0;
     return FeatureCard(
       icon: item.icon,
-      art: switch (item.tile) {
-        final kind? => FeatureTile(kind, size: FeatureCard.glyph),
-        null => null,
-      },
+      art: null,
       tint: tint,
       title: item.title,
       subtitle: enabled ? item.summary : l10n.catalogOpenChatFirst,
@@ -201,8 +201,7 @@ class FeatureTileFor extends ConsumerWidget {
   }
 }
 
-/// The hub's overview: which conversation the 「当前对话」 tiles act on; a tap
-/// goes back to it.
+/// Compact inline session status strip at the top of 全部功能 (replaces oversized card).
 class _ConversationCard extends ConsumerWidget {
   const _ConversationCard({required this.sessionId, this.title});
 
@@ -212,13 +211,74 @@ class _ConversationCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final scheme = theme.colorScheme;
+    final dsh = DshColors.of(context);
     final open = sessionId != null;
-    return OverviewCard(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      leading: OverviewGlyph(open ? AppIcons.chat : AppIcons.conversations, tint: open ? 0 : 7),
-      title: Text(open ? (title ?? l10n.commonUntitledChat) : l10n.catalogNoOpenChat),
-      subtitle: Text(open ? l10n.catalogOpenChat : l10n.catalogOpenOrCreateChat),
-      onTap: open ? () => openSessionInChat(context, ref, sessionId) : null,
+    final shape = RoundedSuperellipseBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      side: BorderSide(
+        color: dark ? Colors.white.withValues(alpha: 0.08) : scheme.onSurface.withValues(alpha: 0.075),
+        width: 0.5,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: dark ? const Color(0xFF151923) : const Color(0xFFFFFFFF),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: open ? () => openSessionInChat(context, ref, sessionId) : null,
+          customBorder: shape,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: open
+                        ? scheme.primary.withValues(alpha: dark ? 0.18 : 0.10)
+                        : scheme.onSurface.withValues(alpha: dark ? 0.08 : 0.06),
+                    shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 28,
+                    child: Icon(
+                      open ? AppIcons.chat : AppIcons.conversations,
+                      size: 14.5,
+                      color: open ? scheme.primary : dsh.textTertiary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        open ? (title ?? l10n.commonUntitledChat) : l10n.catalogNoOpenChat,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        open ? l10n.catalogOpenChat : l10n.catalogOpenOrCreateChat,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 11, color: dsh.textTertiary),
+                      ),
+                    ],
+                  ),
+                ),
+                if (open) Icon(AppIcons.disclosure, size: 15, color: dsh.textTertiary),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
